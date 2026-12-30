@@ -17,6 +17,9 @@ calendar_api.install()
 app.include_router(calendar_api.router)
 import business_api
 app.include_router(business_api.router)
+import client_management
+client_management.install()
+app.include_router(client_management.router)
 import geo_api,geo_store,geo_core
 app.include_router(geo_api.router)
 from security import AccessMiddleware
