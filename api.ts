@@ -3,7 +3,7 @@ import { normalizeEvents } from "./calendarRead";
 export const base = import.meta.env.VITE_BACKEND || "";
 export async function api(path: string, body?: any, signal?: AbortSignal) {
   if (path === 'change' && body?.row) {
-    const { phase, choosing, stage, ...row } = body.row;
+    const { phase, choosing, stage, geo, ...row } = body.row;
     if (body.kind === 'meetings') {
       for (const key of ['completed','outcome','googleId','calendarId','recurringEventId','external','origin','link','updated','demo','syncStatus','remoteStatus','lastSyncedAt']) delete row[key];
     }
