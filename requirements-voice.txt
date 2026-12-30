@@ -1,0 +1,8 @@
+# Optional Phase 3 install after requirements.txt
+faster-whisper==1.2.1
+ctranslate2==4.9.5
+av==17.1.0
+websockets==16.1.1
+# Evaluation and local recording tools
+psutil==7.2.2
+imageio-ffmpeg==0.6.0

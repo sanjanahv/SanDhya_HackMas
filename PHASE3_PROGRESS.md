@@ -1,0 +1,12 @@
+# Phase 3 voice progress
+
+## 00 · Branch and recovery
+Fetched origin and verified clean main and annotated v3.0-phase2 at 38d67a185ed92696f523618b1a09da85d138fcba. Created feature/phase3-voice at this exact tip. No existing Phase 3 branch, uncommitted work or additional remote main changes. No models or dependencies installed yet.
+
+Resume with git status, git log and the latest checkpoint here. Keep work on this feature branch. Use the D-drive environment, override FLOW_DATA to a disposable directory under tmp, disable dotenv and cloud calls and use synthetic inputs only. Preserve the original backup and permanent storage. Pending inventory, baseline, audio services, session controls, browser integration, benchmarking, documentation, preview and branch publication.
+
+## 01 · Inventory and local provider
+- Verified D-drive checkout, prior reports, current voice and NLP call paths. Browser recognition previously submitted a first final segment immediately and Waveform opened a separate microphone stream. Retain existing CRM endpoints, profile scopes and confirmations. Replacing capture with a single audio owner and cancellable, half-duplex turn-taking.
+- Initial 301 permanent file hashes matched Phase 2. Local inventory tmp/p3baseline.json, protected backup metadata tmp/p3backup.json, isolated data tmp/phase3-qa. Existing API key configured, request cap off. No external audio or API calls.
+- Ryzen 5 5500U, 12 logical CPUs, 16.46 GB RAM with 2.46 GB available and 140.55 GB free on D. Added optional packages in requirements-voice.txt in the D venv. voice_assets.py verifies pinned faster-whisper-base (MIT, 147.9 MB). No other ASR model downloaded. New ignored paths in .gitignore.
+- Phase 2 Piper synthetic probe cold 1760 ms and five warm renders 149–207 ms. Three local int8 recognitions of this single synthetic utterance 1207–1424 ms with 516 MB peak process memory. No human benchmark. Next voice service, controls, scenarios and evaluation. See tmp/p3baseline.log.
