@@ -261,6 +261,31 @@
   margin: 0;
   min-inline-size: 0;
 }
+.uploadFix, .uploadClientChoice {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:8px;
+  margin:12px 0 6px;
+}
+.uploadClientChoice label { margin:0 }
+.uploadFix { font-size:12px; font-variant-numeric:tabular-nums }
+.uploadDevice {
+  background:#047b6912;
+  border-inline-start:3px solid #047b69;
+  padding:9px 11px;
+  margin-bottom:8px;
+  border-radius:6px;
+  overflow-wrap:anywhere;
+}
+.uploadNewClient {
+  padding:10px 12px;
+  min-inline-size:0;
+  border:1px solid #83bfb990;
+  border-radius:10px;
+}
+.uploadFeatureHint { display:block; line-height:1.45; margin:5px 0 12px }
 .uploadLocationMode {
   border: 1px solid #83bfb965;
   background: #52b9ab10;

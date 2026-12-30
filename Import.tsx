@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Camera, FolderOpen, Plus, Trash2 } from "lucide-react";
-import { ImportLocation, locate, uploadLocation } from "./ImportLocation";
+import { ImportLocation, locate, uploadLocation, type DeviceFix } from "./ImportLocation";
 import { api } from "./api";
 const send = (path, file, info) => {
   let b = new FormData();
@@ -31,7 +31,7 @@ function Thumbnail({ file }) {
     />
   ) : null;
 }
-function Preview({ file, m, site }) {
+function Preview({ file, m, automatic, device, locality }) {
   const cv = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     let im = new Image(),
@@ -47,29 +47,28 @@ function Preview({ file, m, site }) {
       ctx.fillRect(0, c.height - 104, 900, 104);
       ctx.fillStyle = "white";
       ctx.font = "bold 23px sans-serif";
-      ctx.fillText(
-        (m.address || "Location unverified").slice(0, 43),
-        22,
-        c.height - 65,
-      );
+      const point = automatic ? device : m.pin || m.evidence?.capture;
+      const source = automatic ? (device ? "Device location" : "Awaiting device location")
+        : m.pin ? "Manual location" : point ? "Photo location" : "Location unverified";
+      ctx.fillText(m.address.trim() || (automatic && locality) || source, 22, c.height - 65, 700);
       ctx.fillStyle = "#64edd0";
       ctx.fillText("FlowFiles", 750, c.height - 65);
       ctx.font = "16px sans-serif";
       ctx.fillStyle = "#fff";
       ctx.fillText(
         [
-          (m.pin?.lat ?? m.lat)?.toFixed(6),
-          (m.pin?.lon ?? m.lon)?.toFixed(6),
-          m.date || "Capture time unknown",
-          m.pin ? "User pin" : m.origin,
-        ].join("    "),
+          point?.lat.toFixed(6), point?.lon.toFixed(6),
+          automatic && device ? new Date(device.at).toLocaleTimeString() : m.date,
+          automatic && device?.accuracy ? "±" + Math.round(device.accuracy) + " m" : "",
+          source,
+        ].filter(Boolean).join("    "),
         22,
-        c.height - 25,
+        c.height - 25, 856,
       );
     };
     im.src = url;
-    return () => URL.revokeObjectURL(url);
-  }, [file, m, site]);
+    return () => { im.onload = null; URL.revokeObjectURL(url); };
+  }, [file, m, automatic, device, locality]);
   return <canvas ref={cv} />;
 }
 export default function Import({
@@ -85,6 +84,12 @@ export default function Import({
     [busy, status] = useState(""),
     [stream, video] = useState<MediaStream>(),
     [automatic, setAutomatic] = useState(false),
+    [device, setDevice] = useState<DeviceFix | null>(null),
+    [locality, setLocality] = useState(""),
+    [locating, setLocating] = useState(false),
+    [locationError, setLocationError] = useState(""),
+    locationRequest = useRef(0),
+    cameraRequest = useRef(0),
     [warning, warn] = useState(""),
     [msg, tell] = useState(""),
     cam = useRef<HTMLVideoElement>(null),
@@ -94,23 +99,26 @@ export default function Import({
     if (warning) alert.current?.scrollIntoView({ block: "center" });
   }, [warning]);
   function stop() {
+    cameraRequest.current++;
     stream?.getTracks().forEach((t) => t.stop());
     video(undefined);
   }
   async function open() {
+    const request = ++cameraRequest.current;
     tell("Requesting camera…");
     try {
       let st = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 } },
       });
-      if (!alive.current) {
+      if (!alive.current || request !== cameraRequest.current) {
         st.getTracks().forEach((t) => t.stop());
         return;
       }
       video(st);
       cam.current.srcObject = st;
     } catch {
-      tell("Camera unavailable. Allow access or choose an image.");
+      if (alive.current && request === cameraRequest.current)
+        tell("Camera unavailable. Allow access or choose an image.");
     }
   }
   useEffect(() => {
@@ -186,9 +194,47 @@ export default function Import({
       ),
     );
   }
+  useEffect(() => {
+    if (!device) return;
+    const controller = new AbortController();
+    const {lat, lon} = device;
+    api("geo/upload-locality", {lat, lon}, controller.signal)
+      .then(r => { if (!controller.signal.aborted) setLocality(r.label); })
+      .catch(() => {}); // Coordinates are usable even without a locality name.
+    return () => controller.abort();
+  }, [device]);
+  async function readDevice() {
+    const request = ++locationRequest.current;
+    setLocationError("");
+    setLocating(true);
+    setDevice(null);
+    setLocality("");
+    try {
+      const fix = await locate();
+      if (!alive.current || request !== locationRequest.current) return null;
+      setDevice(fix);
+      return fix;
+    } catch (error) {
+      if (alive.current && request === locationRequest.current) {
+        setLocationError(error.message);
+        requestAnimationFrame(() => alert.current?.scrollIntoView({block:"center"}));
+      }
+      return null;
+    } finally {
+      if (alive.current && request === locationRequest.current) setLocating(false);
+    }
+  }
   function changeLocationMode(on: boolean) {
     setAutomatic(on);
     warn("");
+    if (on) void readDevice();
+    else {
+      locationRequest.current++;
+      setDevice(null);
+      setLocality("");
+      setLocationError("");
+      setLocating(false);
+    }
     set(current => current.map(({file, m, original}) => ({
       file, original,
       m: { ...m, ...original, site: m.site, address: m.address, client: m.client,
@@ -198,15 +244,16 @@ export default function Import({
   }
   async function submit(e) {
     e.preventDefault();
-    if (busy || !list.length) return;
+    if (busy || !list.length || (automatic && (!device || locating))) return;
     warn("");
     let items;
     try {
       status(automatic ? "Getting the device location for this upload…" : "Checking location…");
       // One new browser reading per explicit batch submission. Never reuse a
       // reading from an earlier capture, a cancelled batch or an earlier save.
-      const device = automatic ? await locate() : null;
+      const device = automatic ? await readDevice() : null;
       if (!alive.current) return;
+      if (automatic && !device) { status(""); return; }
       items = [];
       for (const item of list) {
         const {m, file} = item;
@@ -239,9 +286,9 @@ export default function Import({
           const id = crypto.randomUUID();
           await save("clients", {
             id,
-            name: m.newName,
+            name: m.newName.trim(),
             email: m.newEmail || "",
-            phone: m.newPhone,
+            phone: m.newPhone.trim(),
             notes: m.newNotes || "",
           });
           m.client = id;
@@ -254,6 +301,7 @@ export default function Import({
     close();
     let total = items.length,
       indexed = 0,
+      lastIndexedId = "",
       refreshFailed = false,
       failed = 0,
       duplicates = 0;
@@ -265,6 +313,7 @@ export default function Import({
         failedKeys: [...failedKeys],
         total,
         indexed,
+        lastIndexedId,
         failed,
         duplicates,
         pending: total - indexed - failed - duplicates,
@@ -282,6 +331,7 @@ export default function Import({
         }
         if (r === "indexed") {
           refreshFailed = !(await refreshUploads());
+          lastIndexedId = m.id;
           indexed++;
         }
         else if (r === "duplicate") duplicates++;
@@ -320,12 +370,19 @@ export default function Import({
         </label>
         <small>
           {automatic
-            ? "Save & index requests your device location once for all photos in this upload. Use this only while on site."
+            ? "Previewing this device’s location. Save & index takes a fresh reading for the entire batch."
             : "Uploading later? Enter each location below after choosing photos. Your device location stays off."}
         </small>
+        {automatic && <div className="uploadFix" role="status">
+          {locating ? "Getting device location…" : device &&
+            <strong>{device.lat.toFixed(6)}, {device.lon.toFixed(6)}
+              {device.accuracy ? " · ±" + Math.round(device.accuracy) + " m" : ""}</strong>}
+          {!locating && <button type="button" className="outline" disabled={!!busy}
+            onClick={() => void readDevice()}>{locationError ? "Retry location" : "Refresh location"}</button>}
+        </div>}
       </div>
       <p role="status">{busy || msg}</p>
-      {warning && <p ref={alert} className="uploadLocationError" role="alert">{warning}</p>}
+      {(locationError || warning) && <p ref={alert} className="uploadLocationError" role="alert">{locationError || warning}</p>}
       {!busy && !list.length && (
         <>
           <label className="pick">
@@ -384,7 +441,6 @@ export default function Import({
             </label>
           )}
           {list.map(({ file, m }, i) => {
-            let site = data.sites.find((s) => s.id === m.site);
             return (
               <section key={m.id}>
                 <div className="row">
@@ -398,11 +454,11 @@ export default function Import({
                   </button>
                 </div>
                 {list.length === 1 ? (
-                  <Preview file={file} m={m} site={site} />
+                  <Preview {...{file,m,automatic,device,locality}} />
                 ) : (
                   <Thumbnail file={file} />
                 )}
-                <ImportLocation {...{m,automatic,sites:data.sites}} patch={p=>update(i,p)}/>
+                <ImportLocation {...{m,automatic,device,locality,sites:data.sites}} patch={p=>update(i,p)}/>
                 <label>
                   Property · Confirm link or keep unassigned
                   <select
@@ -417,26 +473,34 @@ export default function Import({
                     {options}
                   </select>
                 </label>
-                <label>
-                  Client details
+                <div className="uploadClientChoice">
+                  {m.client === "new" ? <strong>Client details</strong> :
+                    <label htmlFor={"upload-client-"+m.id}>Client details</label>}
+                  <button type="button" className="outline"
+                    onClick={() => update(i, {client:m.client === "new" ? "" : "new"})}>
+                    {m.client === "new" ? "Choose existing client" : <><Plus size={15}/>Add new client</>}
+                  </button>
+                </div>
+                {m.client !== "new" && (
                   <select
+                    id={"upload-client-"+m.id}
                     required
                     value={m.client}
                     onChange={(e) => update(i, { client: e.target.value })}
                   >
                     <option value="">
-                      Choose an existing client or add one
+                      Choose an existing client
                     </option>
+                    <option value="new">+ New client</option>
                     {data.clients.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name}
                       </option>
                     ))}
-                    <option value="new">+ New client</option>
                   </select>
-                </label>
+                )}
                 {m.client === "new" ? (
-                  <fieldset>
+                  <fieldset className="uploadNewClient">
                     <legend>New client</legend>
                     <label>
                       Full name
@@ -449,11 +513,13 @@ export default function Import({
                       />
                     </label>
                     <label>
-                      Phone
+                      Contact number
                       <input
                         required
                         type="tel"
-                        pattern=".{6,}"
+                        autoComplete="tel"
+                        pattern="[+]?(?:[ \(\).\-\)]*[0-9]){6,15}[ \)]*"
+                        title="Enter a contact number with 6 to 15 digits."
                         value={m.newPhone || ""}
                         onChange={(e) =>
                           update(i, { newPhone: e.target.value })
@@ -497,6 +563,7 @@ export default function Import({
                     onChange={(e) => update(i, { landmark: e.target.value })}
                   />
                 </label>
+                <small className="uploadFeatureHint">Leave this blank to search by detected objects, scene features and visible text after indexing.</small>
                 <label>
                   Notes
                   <input
@@ -520,7 +587,7 @@ export default function Import({
                 Retake
               </button>
             )}
-            <button className="primary" disabled={!!busy}>
+            <button className="primary" disabled={!!busy || (automatic && (!device || locating))}>
               <Plus />
               {busy || ("Save & index " + list.length)}
             </button>

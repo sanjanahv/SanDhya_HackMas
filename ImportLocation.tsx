@@ -1,21 +1,26 @@
 import React, { useEffect, useRef, useState } from "react";
 import L from "leaflet";
 
-export function locate(): Promise<any> {
+export type DeviceFix = { lat:number; lon:number; accuracy:number | null; at:string };
+export function locate(): Promise<DeviceFix> {
   return new Promise((resolve, reject) => {
-    const fail = () =>
-      reject(
-        Error("Location unavailable. Allow location in your browser and retry, or turn off Auto update location to enter it manually."),
-      );
+    const fail = (error?: GeolocationPositionError) => {
+      const reason = error?.code === 1 ? "Location permission denied. Allow location in browser and device settings."
+        : error?.code === 3 ? "Location request timed out." : "Device location unavailable.";
+      reject(Error(reason + " Retry or turn off Auto update location for manual entry."));
+    };
     if (!navigator.geolocation) return fail();
     navigator.geolocation.getCurrentPosition(
-      (p) =>
+      (p) => {
+        const {latitude:lat, longitude:lon, accuracy}=p.coords;
+        if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat)>90 ||
+            Math.abs(lon)>180 || (!lat && !lon) || !Number.isFinite(p.timestamp)) return fail();
         resolve({
-          lat: p.coords.latitude,
-          lon: p.coords.longitude,
-          accuracy: p.coords.accuracy,
+          lat, lon,
+          accuracy: Number.isFinite(accuracy) && accuracy>0 ? accuracy : null,
           at: new Date(p.timestamp).toISOString(),
-        }),
+        });
+      },
       fail,
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 },
     );
@@ -64,7 +69,7 @@ export function uploadLocation(m, device) {
   };
 }
 
-export function ImportLocation({ m, automatic, sites, patch }) {
+export function ImportLocation({ m, automatic, sites, patch, device, locality }) {
   const [picking, toggle] = useState(false);
   const selected = sites.find((s) => s.id === m.site);
   const capture = m.evidence?.capture;
@@ -77,16 +82,20 @@ export function ImportLocation({ m, automatic, sites, patch }) {
   }
   return (
     <div className="geoImport">
-      <small>{capture
+      {automatic && <div className="uploadDevice">
+        <strong>{device ? locality || "Device location" : "Waiting for device location"}</strong>
+        {device && <small>Device pin · {device.lat.toFixed(6)}, {device.lon.toFixed(6)}
+          {device.accuracy ? " · ±" + Math.round(device.accuracy) + " m" : " · accuracy unknown"}</small>}
+        {device?.accuracy > 50 && <small>Approximate reading. Check the pin or enter it manually.</small>}
+        {locality?.startsWith("Near ") && <small>Approximate locality · © OpenStreetMap contributors</small>}
+      </div>}
+      {(!automatic || capture) && <small>{capture
         ? "Original photo GPS · " + capture.lat.toFixed(6) + ", " + capture.lon.toFixed(6)
-        : "No embedded GPS"} · {m.date || "Capture time unknown"} {m.evidence?.offset}</small>
-      {automatic && m.device && (
-        <small>Device at upload · {m.device.lat.toFixed(6)}, {m.device.lon.toFixed(6)} · ±{Math.round(m.device.accuracy)} m</small>
-      )}
+        : "No embedded GPS"} · {m.date || "Capture time unknown"} {m.evidence?.offset}</small>}
       <label>
         Locality / address {automatic && "(optional)"}
         <input value={m.address} onChange={e=>patch({address:e.target.value})}
-          placeholder="Enter the property location" />
+          placeholder={automatic ? locality || "Optional address or locality" : "Enter the property location"} />
       </label>
       {!automatic && <>
         <small>{capture

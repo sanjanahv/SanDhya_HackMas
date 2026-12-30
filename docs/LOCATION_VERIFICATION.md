@@ -4,12 +4,15 @@
 
 **Auto update location** starts off for each new upload. Use **Add photograph** or **Upload folder** and choose one mode for that batch.
 
-- **On** is for uploading on site. Press **Save & index** to request one fresh browser location for the batch. This sets the display pin and records the time and accuracy of that reading separately from the original camera GPS. A laptop's reading can be approximate. If permission is denied or no fix is available, saving pauses. Allow location and retry or switch off the toggle.
+- **On** shows a device preview straight away. Use **Refresh location** to check it again. **Save & index** takes a separate fresh reading for the entire batch. It sets the display pin and records the time and available accuracy separately from original camera GPS. Allow location in both browser and device settings. If a fix fails, retry or switch off the toggle. Camera permission is independent.
+- A local OpenStreetMap place point within 1 km can supply an approximate **Near** label when the address is blank. Without coverage the upload retains the device coordinates and a generic label. Enter a known address for a more precise description. No online address lookup is required.
 - **Off** is for uploading later. Enter each address or locality as text. To set the map position, enter latitude and longitude in decimal degrees, select a point on the map or use the selected site's recorded pin. Without a manual pin, the app keeps the embedded photo GPS when present. An address alone cannot create coordinates. A photo without coordinates remains off the map.
 
 Review any warnings before saving. A new attempt in automatic mode requests a fresh reading. The original file stays intact. Neither the upload point nor a manual pin establishes property ownership or verifies where a picture was taken.
 
 ## Finding uploaded photographs
+
+Choose a client from the list or click **Add new client**, enter the full name and contact number and assign the property or select **No confirmed parcel**. The landmark is optional. **View extracted features** opens the last indexed photo for inspection. Speak a description of a visible feature in **Voice search**, review the transcript and send the question. The image model can miss or misidentify features.
 
 Once indexing finishes, check the library total in the upload summary. The newest photo appears first in **Plot photos**. If the library cannot refresh, use **Refresh photo library**. Uploading the same bytes twice counts once. Search uses the saved image features immediately without retraining. Use the microphone to describe a visible object or ask how many photos are indexed. Review the returned photo, particularly when an object is small or partially hidden.
 
