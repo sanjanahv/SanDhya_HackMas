@@ -212,6 +212,19 @@ class Hardening(unittest.TestCase):
 if __name__=='__main__':unittest.main()
 
 class ReportIntegration(unittest.TestCase):
+ def test_privacy_and_trends(self):
+  import business_api as b
+  today=b.local_now().date()
+  location=server.get()['sites'][0]['name']
+  with self.assertRaises(server.HTTPException):b.record_request(b.RequestCount(location=location,tags=['personal note']))
+  for tags in [list(b.FEATURES[:2]),list(reversed(b.FEATURES[:2]))]:
+   b.record_request(b.RequestCount(location=location,tags=tags))
+  r=b.dashboard(start=today,end=today,location=location)
+  self.assertEqual(r['requests']['Features'][b.FEATURES[0]],2)
+  self.assertEqual(len(r['demand']),1)
+  self.assertFalse(b.dashboard(end=today-b.dt.timedelta(days=1))['demand'])
+  self.assertIsNone(b.dashboard(start=today,end=today,location='missing')['comparison']['Dated sales']['growth'])
+  with server.db:server.db.execute('DELETE FROM demand_counts')
  def test_reports(self):
   import business_api,io,openpyxl
   r=business_api.dashboard()
