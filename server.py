@@ -28,7 +28,7 @@ def get():
  for c in s['clients']:c['stage']=stage(s,c['id'])
  with lock:
   metadata=[with_features(json.loads(x)) for x, in db.execute("select json_remove(meta,'$.regions') from photos order by rowid desc")]
- with lock:s.update(projects=ledger.records(db),assistantVersion=5,cloudReady=openai_tools.ready(),cloudStatus='Configured; live service not verified' if openai_tools.ready() else 'Not configured',deploymentMode=os.getenv('FLOW_MODE','demo'))
+ with lock:s.update(projects=ledger.records(db),assistantVersion=6,cloudReady=openai_tools.ready(),cloudStatus=openai_tools.cloud_budget.status(),deploymentMode=os.getenv('FLOW_MODE','demo'))
  return dict(**s,photos=metadata,google=os.getenv('GOOGLE_CLIENT_ID',''),maps=os.getenv('GOOGLE_MAPS_BROWSER_KEY',''))
 @app.post('/api/change')
 def change(body:dict):
@@ -397,6 +397,7 @@ def ask(body:dict):
   with lock:
    s['activity']=[dict(kind=k,id=i,at=a,before=json.loads(b or '{}'),after=json.loads(v or '{}')) for k,i,a,b,v in db.execute('SELECT kind,record_id,at,before_json,after_json FROM activity ORDER BY seq DESC LIMIT 500')]
  result=dialogue.run(query,s,rank_photos,ctx,body.get('cloud') or {},root)
+ result['cloudStatus']=openai_tools.cloud_budget.status()
  result['query']=query
  result['lookupVersion']=4
  if not result.get('structured') and result['kind']=='records' and len(result.get('clients',[]))==1 and result.get('sites'):

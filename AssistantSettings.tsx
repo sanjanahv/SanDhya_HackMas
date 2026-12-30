@@ -116,6 +116,10 @@ export function AssistantSettings({ d, data, note }) {
     <section className="assistantSettings">
       <details>
         <summary>Assistant settings</summary>
+        <p role="status">
+          {d.cloudReady && Object.values(prefs).some(Boolean) && d.cloudStatus?.startsWith("Configured") ? "Cloud-assisted AI enabled" : "Local AI"}
+          {" · "}{d.cloudStatus}
+        </p>
         {!d.cloudReady ? (
           <p>
              Local mode. Cloud options require server configuration and an explicit daily request budget.
@@ -123,7 +127,7 @@ export function AssistantSettings({ d, data, note }) {
         ) : (
           <>
             <p>
-               {d.cloudStatus}. Optional for this tab. Enabled features send the listed data to
+               Optional for this tab. Enabled features send the listed data to
               OpenAI and may incur API charges. Only share data you have
               permission to use.
                Provider retention policies still apply. A request cap limits attempts, not exact currency spend.

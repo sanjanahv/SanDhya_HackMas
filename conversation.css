@@ -1,0 +1,26 @@
+.conversation {margin:14px 0; color:#173941; font-size:14px; min-width:0; overflow-wrap:anywhere}
+.conversation details {border-bottom:1px solid #d8e6e5}
+.conversation summary,.conversation strong,.conversation button {display:flex;gap:7px;align-items:center}
+.conversation summary {padding:12px 2px;color:#155954;font-weight:650;cursor:pointer;list-style:none}
+.conversation summary::after {content:"+";margin-left:auto;font-size:17px}
+.conversation details[open] summary::after {content:"−"}
+.conversation .forget {margin:6px 0;padding:8px 0;font-size:13px;color:#456361}
+.turnActions {display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.turnActions button:not(.primary),.sourceRecord button,.compareScroll th button {padding:9px 12px;background:#e1f3ee;color:#125950;border-radius:10px;font-weight:650}
+.sourceRecord {margin:10px 0 16px}
+.conversation small {display:block;line-height:1.55;color:#4c6568;margin:5px 0}
+.turn p {padding:12px;border-radius:12px;margin:6px 0;line-height:1.5;background:#f1f6f6}
+.turn p:first-child {background:#e0f4ef;margin-left:9%}
+.turn b {display:block;font-size:12px;color:#13605d}
+.scheduleReview {background:#f6faf9;border:1px solid #bfdbd5;padding:16px;border-radius:16px}
+.scheduleReview p {line-height:1.65}
+.compareScroll {overflow:auto;max-width:100%;padding-bottom:8px}
+.compareScroll table {border-collapse:collapse;width:100%;text-align:left;font-size:13px}
+.compareScroll :is(th,td) {min-width:112px;vertical-align:top;padding:9px 7px;border-bottom:1px solid #dce7e6}
+.compareScroll th:first-child {min-width:73px;position:sticky;left:0;background:#fff}
+.compareScroll thead th {vertical-align:middle}
+.compareScroll tr:nth-child(even) :is(td,th) {background:#f2f8f7}
+.compareScroll .comparePhoto {display:inline-block;width:100%;max-width:124px;padding:0}
+.comparePhoto img {border-radius:8px;width:100%;height:74px;object-fit:cover}
+.conversation :focus-visible {outline:3px solid #0b7670;outline-offset:-2px}
+@media(max-width:550px){.compareScroll :is(th,td){min-width:99px;padding:8px 4px}.compareScroll th button{padding:8px 5px}}

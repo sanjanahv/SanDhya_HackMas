@@ -1,12 +1,8 @@
 """Listing-only footer for FlowFiles exports. Never modify camera metadata."""
 from functools import lru_cache
-import json,datetime
+import json
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
-
-def demo_time(ref):
-    seed=int(ref)
-    return datetime.datetime(2026,12,1+seed%31,9)+datetime.timedelta(minutes=(seed//31)%541)
 
 def project(lon,lat):
     return (round(130+(lon-77.61)*426),round(120-(lat-13.01)*438))
@@ -40,11 +36,11 @@ def compose(im,m):
     d.ellipse((x-12,y-32,x+12,y-8),fill='#ff584b')
     d.ellipse((x-5,y-25,x+5,y-15),fill='white')
     label(10,207,'BBMP · DataMeet · CC BY 4.0',15)
-    locality='Bengaluru Rural' if m['ref']=='87383869' else 'Bengaluru'
+    locality=m.get('city') or 'Bengaluru region'
     label(284,9,locality+', Karnataka, India',31,bold=True)
     label(284,54,m['area'],24,'#d0e2ee')
     label(284,94,f"Lat {m['lat']:.6f}° N     Long {m['lon']:.6f}° E",24,bold=True)
-    label(284,135,demo_time(m['ref']).strftime('%d/%m/%Y   %I:%M %p')+'  GMT +05:30   ·   Demo time',23)
+    label(284,135,str(m.get('date') or 'Capture date unavailable')[:40],23)
     label(284,184,'Approximate listing location   ·   Magicbricks '+m['ref'],20,'#87e8d7',True)
     width=max(700,photo.width)
     footer=page.resize((width,round(width*232/page.width)),Image.Resampling.LANCZOS)

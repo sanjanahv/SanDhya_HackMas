@@ -4,6 +4,7 @@ import {
   recordQuestion,
   resetOptions,
 } from "./AssistantSettings";
+import { Conversation } from "./Conversation";
 import { checkAnswer } from "./checkAnswer";
 import { Waveform } from "./Waveform";
 import React, { useEffect, useState } from "react";
@@ -96,6 +97,31 @@ function App() {
     [marked, mark] = useState(true),
     [saving, savingNow] = useState(false);
   const searchSequence = React.useRef(0);
+  const [turns, logTurns] = useState<{query:string,text:string}[]>([]);
+  const thread = React.useRef(crypto.randomUUID().replaceAll("-", ""));
+  function clearConversation() {
+    const previous = thread.current;
+    thread.current = crypto.randomUUID().replaceAll("-", "");
+    searchSequence.current++;
+    logTurns([]);
+    remember({});
+    setAnswer(null);
+    busy("");
+    hits(null);
+    type("");
+    hush();
+    void api("forget", {thread:previous}).catch(() => note("Tab cleared. Server session expires after inactivity."));
+  }
+  const modalRef = React.useRef(modal);
+  modalRef.current = modal;
+  useEffect(() => {
+    if (!turns.length) return;
+    const expiry = window.setTimeout(() => {
+      if (["FlowFiles answer", "Search results"].includes(modalRef.current)) finishClose();
+      clearConversation();
+    }, 900000);
+    return () => window.clearTimeout(expiry);
+  }, [turns]);
   useModalFocus(modal, close);
   const dismissal = React.useRef<number>(undefined);
   const [closing, setClosing] = useState(false);
@@ -321,6 +347,7 @@ function App() {
     if (modal === "FlowFiles answer" || modal === "Search results")
       finishClose();
     const seq = ++searchSequence.current;
+    const session = {...context, thread:thread.current};
     busy("Checking records…");
     hush();
     type(query);
@@ -328,7 +355,7 @@ function App() {
       let a = checkAnswer(
         query,
         d,
-        await api("ask", { q: query, context, cloud: options() }),
+        await api("ask", { q: query, context:session, cloud: options() }),
       );
       if (seq !== searchSequence.current) return;
       if (
@@ -342,7 +369,7 @@ function App() {
             d,
             await api("ask", {
               q: query,
-              context,
+              context:session,
               google,
               cloud: a.engine?.startsWith("OpenAI") ? { language: true } : {},
             }),
@@ -389,6 +416,8 @@ function App() {
       }
       if (a.events?.length) choose(a.events[0].time.slice(0, 10));
       if (a.sites?.length === 1) fly({ ...site(a.sites[0]) });
+      if (a.cloudStatus && d.cloudStatus !== a.cloudStatus) data(current => ({...current, cloudStatus:a.cloudStatus}));
+      logTurns(old => [...old.slice(-19), {query, text:a.text}]);
       setAnswer(a);
       hits(a.kind === "visual" ? a.photos : null);
       go("Map");
@@ -399,6 +428,34 @@ function App() {
       if (seq === searchSequence.current) busy("");
     }
   }
+  function conversation() {
+    function inspect(kind, id) {
+      const row = d[kind].find(r => r.id === id);
+      if (!row) return note("This record is unavailable. Refresh your search.");
+      if (kind === "sites") return select(row);
+      open({meetings:"Edit meeting",photos:"Photograph",clients:"Client profile"}[kind],row);
+    }
+    async function decide(decision) {
+      const current = thread.current;
+      const token = answer.preview.token;
+      let text;
+      try {
+        const result = await api("decision", {thread:current, token, decision});
+        text = result.text;
+        if (!result.cancelled) await refresh();
+      } catch (error) {
+        text = error.message + " Check the calendar before preparing another preview.";
+      }
+      if (current !== thread.current) return;
+      setAnswer(a => a?.preview?.token === token ? {...a, preview:null, text} : a);
+      logTurns(old => [...old.slice(-19), {query:decision, text}]);
+    }
+    return <Conversation key={answer.preview?.token || answer.query} a={answer} turns={turns}
+      clear={() => { finishClose(); clearConversation(); }}
+      ask={value => search({preventDefault(){}},value)}
+      decide={decide} inspect={inspect} photo={id => inspect("photos",id)} disabled={!!pending}/>;
+  }
+
   function voice() {
     if (listener) {
       listener.stop();
@@ -1073,7 +1130,7 @@ function App() {
                 search,
                 go,
               }}
-            />
+            >{conversation()}</Answer>
           </>
         );
       case "Search results":
@@ -1093,7 +1150,7 @@ function App() {
                   search,
                   go,
                 }}
-              />
+              >{conversation()}</Answer>
             )}
             <p>
               {matches.length} photos · Only linked sites are highlighted.
@@ -1200,17 +1257,18 @@ function App() {
       case "Profile":
         return (
           <>
-            <h2>{d.deploymentMode === 'production' ? 'Workspace profile' : 'Avni Kumar'}</h2>
+            <h2>{d.deploymentMode === 'production' ? 'Workspace profile' : 'Demo profile'}</h2>
             <p>{user} · {d.deploymentMode === 'production' ? 'Authorized workspace' : 'Demo workspace'}</p>
             <p>
-              BDA auction outlines · December 2026. Client links and statuses
-              are for demonstration. Plot photos are separate listing
-              references.
+              BDA auction outlines. Photographs are listing references.
+              Confirm parcel boundaries against official records.
             </p>
+            {!!turns.length && <button className="outline" onClick={clearConversation}>Clear conversation</button>}
             <AssistantSettings d={d} data={data} note={note} />
             {d.deploymentMode === 'production' ? <p>Access and sign-out are managed through your organization’s identity provider.</p> : <button
               className="outline"
               onClick={() => {
+                clearConversation();
                 resetOptions();
                 localStorage.removeItem("flow");
                 location.reload();
@@ -1276,12 +1334,7 @@ function App() {
             listener,
           }}
           clear={() => {
-            searchSequence.current++;
-            busy("");
-            type("");
-            remember({});
-            setAnswer(null);
-            hits(null);
+            clearConversation();
           }}
         />
         <button

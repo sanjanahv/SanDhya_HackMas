@@ -104,6 +104,7 @@ export function Answer({
   choose,
   search,
   go,
+  children,
 }) {
    const [sound, mute] = useState(localStorage.readAnswers === "on");
   const [track, setTrack] = useState<Track>(null);
@@ -173,6 +174,7 @@ export function Answer({
         </div>
         {error && <small>{error}</small>}
       </div>
+      {children}
       {a.draft && (
         <button
           className="primary"

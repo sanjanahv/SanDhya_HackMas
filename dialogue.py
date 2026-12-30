@@ -115,7 +115,7 @@ def scope_query(q,m,s,rank):
         m.previous={}
         m.revisions={}
         return clarify('The earlier records changed. Please run the search again.')
-    if has('compare|larger|cheaper|bigger|more interested|better|which one|which property has'):
+    if (m.filter_text=='compare' and has('available')) or has('compare|larger|cheaper|bigger|more interested|better|which one|which property has'):
         if not sites:return clarify('Which properties should I compare?')
         targets=select_ordinals(q,sites)
         if has('wall|tree|gate|construction'):
@@ -230,7 +230,7 @@ def route(q,s,m,rank,ctx,options,root):
         return comparison(s,site_ids,q)
     if has('previous|last|this|next') and has('week|month|quarter|year') and has('compare|versus|vs') and has('meetings?|appointments?'):
         return calendar(q,s,[],[],window(q))
-    if has('compare|which one|larger|cheaper|better visible|first property|third search|second client|these|those|them|their|only|both of|same location|associated with this photograph|similar to this|previous one|other one|which property has') and not site_ids and not has('last sale|sold last|first purchase|first plot|most interested'):
+    if (m.filter_text=='compare' and q in ('more interested','available')) or has('compare|which one|larger|cheaper|better visible|first property|third search|second client|these|those|them|their|only|both of|same location|associated with this photograph|similar to this|previous one|other one|which property has') and not site_ids and not has('last sale|sold last|first purchase|first plot|most interested'):
         if m.previous or has('compare|these|those|them|first property|second client|associated with this photograph|similar to this'):
             answer=scope_query(q,m,s,rank)
             if answer:return answer
