@@ -98,6 +98,28 @@ class Conversation(unittest.TestCase):
         first=slots['availability'][0]
         self.assertEqual(dt.datetime.fromisoformat(first['end'])-dt.datetime.fromisoformat(first['time']),dt.timedelta(minutes=45))
 
+    def test_edit_meeting_and_reminder_recovery(self):
+        import calendar_api as cal
+        self.decide(self.preview())
+        draft=self.ask('Change the location of my next meeting to North Office')
+        self.assertEqual(draft['kind'],'preview',draft)
+        self.assertFalse(server.state()['meetings'][0].get('location'))
+        self.decide(draft['preview']['token'])
+        self.assertEqual(server.state()['meetings'][0]['location'],'North Office')
+        key=self.thread+'@2032-02-28T09:15'
+        def save(action):return cal.reminder(dict(key=key,action=action))['saved']
+        self.assertTrue(save('Claim'))
+        self.assertFalse(save('Claim'))
+        later=app_clock.override.set(dt.datetime(2032,2,28,9,2,tzinfo=app_clock.IST))
+        self.addCleanup(app_clock.override.reset,later)
+        self.assertTrue(save('Claim'))
+        self.assertTrue(save('Delivered'))
+        self.assertFalse(save('Claim'))
+        self.assertTrue(save('Snooze'))
+        self.assertTrue(save('Dismiss'))
+        self.assertFalse(save('Delivered'))
+        self.assertEqual([r['action'] for r in cal.calendar_insights()['reminderHistory'] if r['key']==key],['Dismiss','Snooze','Delivered'])
+
     def test_calendar_windows(self):
         self.assertEqual(window('tomorrow').start.date(),dt.date(2032,2,29))
         self.assertEqual(window('day after tomorrow').start.date(),dt.date(2032,3,1))

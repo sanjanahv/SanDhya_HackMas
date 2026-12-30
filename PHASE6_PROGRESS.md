@@ -50,3 +50,7 @@ New provider_windows and calendar_owners tables and a calendar_sync owner column
 ## Provider and integration checks after b4a7291
 
 Use the expanded schedule for seven-day browsing and quick creation. The inline week exposes organizer edits of recurring titles and locations with provider revision checks. Use Google for recurrence patterns. Set popup minutes on synced appointments for provider delivery when the app is closed. Browser alerts require an open workspace. The nine mocked calendar tests cover preconditions and popup payloads. No GOOGLE_CLIENT_ID was configured, so real sign-in, provider writes and background delivery were not exercised. No Google data was changed. The full local backend run passed 57 tests with models enabled. Browser acceptance is reproducible after npm run build via python tests/run_workspace.py with Chrome installed. It binds a temporary loopback server with disposable records and blocks third-party requests.
+
+## Acceptance follow-up from edc46aa
+
+Series parent edits now include time and single RRULE changes with preserved exceptions. Multiple rules and advanced formats remain in Google. Reminder delivery claims expire after 90 seconds. The additive reminder_actions table records actions by principal. Review local field edits via e.g. Change the location of my next meeting to North Office. Backend recovery and approval checks passed and 10 mocked provider tests passed.

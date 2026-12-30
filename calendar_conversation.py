@@ -5,7 +5,29 @@ import calendar_service as insights
 from app_clock import local_now
 from nlp_time import window,parse_iso
 
-def route(q,s,m,threaded):
+def route(q,s,m,threaded,raw=None):
+    edit=re.fullmatch(r"(?:please )?(?:change|edit|set|update) (?:the )?(title|location|notes|next steps|follow[- ]up date) (?:of|for|on) (?:my |the )?(next|last|previous) (?:meeting|appointment|visit) to (.+)",q)
+    if threaded and edit:
+        field,which,value=edit.groups()
+        key={'title':'title','location':'location','notes':'notes','next steps':'nextSteps','follow up date':'followUp','follow-up date':'followUp'}[field]
+        if raw and key!='followUp':
+            original=re.search(r'(?:meeting|appointment|visit) to (.+)$',raw.strip(),re.I)
+            if original:value=original[1].strip()
+        if key=='followUp':
+            span=window(value)
+            if not span or span.stop-span.start!=dt.timedelta(days=1):return dict(kind='clarify',text='Provide one follow-up date.')
+            value=span.start.date().isoformat()
+        future=which=='next'
+        rows=sorted([e for e in s['meetings'] if (parse_iso(e['time'])>local_now())==future and (not future or not e.get('completed'))],key=lambda e:parse_iso(e['time']),reverse=not future)
+        if not rows or len(rows)>1 and rows[0]['time']==rows[1]['time']:return dict(kind='clarify',text='Choose a specific meeting in Calendar.')
+        event=rows[0]
+        if event.get('external') or event.get('googleId') or event.get('syncStatus'):return dict(kind='clarify',text='Edit linked meetings in Calendar.')
+        token=uuid.uuid4().hex
+        m.slots={}
+        m.pending=dict(operation='edit',token=token,items=[event],patch={key:value},version=plans.snapshot(s),expiry=time.monotonic()+300)
+        name=next(c['name'] for c in s['clients'] if c['id']==event['client'])
+        preview=dict(operation='edit',token=token,time=event['time'],items=[dict(event,name=name,end=event.get('end') or insights.interval(event)[1].isoformat(timespec='minutes'))])
+        return dict(kind='preview',text=f"Replace {field} from {event.get(key) or 'empty'} to {value}?",preview=preview,clients=[event['client']],sites=[event['site']])
     if (re.search(r'\bfree\b',q) and re.search(r'\b(time|slots?|calendar|tomorrow|today|week|friday|monday|tuesday|wednesday|thursday|saturday|sunday|lunch)\b',q)) or re.search(r'\b(available slots?|availability|earliest available meeting|do i have time for)\b',q):
         if re.search(r'\b(with|for client|for buyer)\b',q):return dict(kind='clarify',text='These are workspace availability slots. Please ask client-specific scheduling separately.')
         span=window(q);start=span.start.date() if span else local_now().date();stop=span.stop.date() if span else start+dt.timedelta(days=1)

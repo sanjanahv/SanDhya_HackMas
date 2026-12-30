@@ -37,6 +37,8 @@ def install():
         store.db.execute('CREATE TABLE IF NOT EXISTS provider_windows(owner TEXT PRIMARY KEY,payload TEXT,updated TEXT)')
         store.db.execute('CREATE TABLE IF NOT EXISTS calendar_settings(id INTEGER PRIMARY KEY,payload TEXT)')
         store.db.execute('CREATE TABLE IF NOT EXISTS calendar_reminders(principal TEXT,key TEXT,action TEXT,until TEXT,updated TEXT,PRIMARY KEY(principal,key))')
+        store.db.execute('CREATE TABLE IF NOT EXISTS reminder_actions(seq INTEGER PRIMARY KEY,principal TEXT,key TEXT,action TEXT,at TEXT)')
+        store.db.execute('CREATE INDEX IF NOT EXISTS reminder_by_user ON reminder_actions(principal,seq)')
         store.db.execute('CREATE TABLE IF NOT EXISTS calendar_sync_log(id TEXT PRIMARY KEY,attempts INTEGER,error TEXT,at TEXT)')
         store.db.execute('CREATE TABLE IF NOT EXISTS calendar_conflicts(id TEXT PRIMARY KEY,payload TEXT)')
 
@@ -79,13 +81,19 @@ def calendar_insights(day:str='',lead:int=30):
     from meeting_plans import principal
     now=local_now()
     with store.lock:
-        hidden={k for k,a,t in store.db.execute('SELECT key,action,until FROM calendar_reminders WHERE principal=?',(principal.get(),)) if a=='Dismiss' or t>now.isoformat()}
+        hidden={k for k,a,t in store.db.execute('SELECT key,action,until FROM calendar_reminders WHERE principal=?',(principal.get(),)) if a in ('Dismiss','Completed') or (a=='Snooze' and t>now.isoformat())}
     start=dt.date.fromisoformat(result['day'])
     events=sorted(s['meetings'],key=lambda e:e['time'])
     with store.lock:
-        result['reminderHistory']=[dict(key=k,action=a,at=t) for k,a,t in store.db.execute('SELECT key,action,updated FROM calendar_reminders WHERE principal=? ORDER BY updated DESC LIMIT 40',(principal.get(),))]
+        result['reminderHistory']=[dict(key=k,action=a,at=t) for k,a,t in store.db.execute('SELECT key,action,at FROM reminder_actions WHERE principal=? ORDER BY seq DESC LIMIT 100',(principal.get(),))]
     result['week']=[e for e in events if start<=insights.interval(e)[0].date()<start+dt.timedelta(days=7)]
     result['upcomingReminders']=[e for e in events if not e.get('completed') and now<=insights.interval(e)[0]<=now+dt.timedelta(minutes=max(1,min(10080,lead))) and e['id']+'@'+e['time'] not in hidden]
+    for event in result['upcomingReminders']:
+        event['alertKey']=event['id']+'@'+event['time']
+    with store.lock:
+        delivered={k for k,a,t in store.db.execute('SELECT key,action,until FROM calendar_reminders WHERE principal=?',(principal.get(),)) if a=='Delivered' or (a=='Claim' and t>now.isoformat())}
+    for event in result['upcomingReminders']:
+        event['notified']=event['alertKey'] in delivered
     result['googleRefreshedAt']=updated
     if updated:result['source']='Local records + last browser Google refresh; refresh before relying on availability'
     return result
@@ -227,8 +235,15 @@ def resolve(body:Resolution):
 @router.post('/calendar/reminder')
 def reminder(body:dict):
     from meeting_plans import principal
-    if body.get('action') not in ('Dismiss','Snooze') or not isinstance(body.get('key'),str) or len(body['key'])>1024:raise HTTPException(422,'Invalid reminder')
+    if body.get('action') not in ('Dismiss','Snooze','Completed','Claim','Delivered','Retry') or not isinstance(body.get('key'),str) or len(body['key'])>1024:raise HTTPException(422,'Invalid reminder')
     now=local_now()
     with store.lock,store.db:
-        store.db.execute('INSERT OR REPLACE INTO calendar_reminders VALUES(?,?,?,?,?)',(principal.get(),body['key'],body['action'],(now+dt.timedelta(minutes=5)).isoformat(),now.isoformat()))
+        key,action,user=body['key'],body['action'],principal.get()
+        prior=store.db.execute('SELECT action,until FROM calendar_reminders WHERE principal=? AND key=?',(user,key)).fetchone()
+        if action=='Claim' and prior and (prior[0] in ('Completed','Delivered','Dismiss') or prior[1]>now.isoformat()):return dict(saved=False)
+        if action in ('Delivered','Retry') and (not prior or prior[0]!='Claim'):return dict(saved=False)
+        until=now+dt.timedelta(seconds={'Claim':90,'Snooze':300}.get(action,0))
+        store.db.execute('INSERT OR REPLACE INTO calendar_reminders VALUES(?,?,?,?,?)',(user,key,action,until.isoformat(),now.isoformat()))
+        if action!='Claim':
+            store.db.execute('INSERT INTO reminder_actions(principal,key,action,at) VALUES(?,?,?,?)',(user,key,action,now.isoformat()))
     return {'saved':True}

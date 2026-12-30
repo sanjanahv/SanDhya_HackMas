@@ -59,3 +59,14 @@ test('Google popups require explicit configuration and allow zero minutes',()=>{
  assert.equal(calendarPayload(event()).reminders,undefined);
  assert.deepEqual(calendarPayload({...event(),providerMinutes:'0'}).reminders.overrides,[{method:'popup',minutes:0}]);
 });
+
+test('series edits preserve exceptions and require a valid interval',async()=>{
+ const options={etag:'rev',summary:'Review',location:'Office',original:['RRULE:FREQ=WEEKLY','EXDATE;VALUE=DATE:20320103'],rule:'RRULE:FREQ=DAILY;COUNT=5',start:{date:'2032-01-01'},end:{date:'2032-01-02'}};
+ await seriesRequest('primary','parent','sample',options,async(_,init)=>{
+  const body=JSON.parse(init.body);
+  assert.deepEqual(body.recurrence,[options.rule,options.original[1]]);
+  assert.deepEqual(body.end,options.end);
+  return {ok:true,json:async()=>({...body,id:'parent',etag:'rev2'})}
+ });
+ await assert.rejects(seriesRequest('primary','parent','sample',{...options,end:options.start},async()=>assert.fail()),/later end/);
+});

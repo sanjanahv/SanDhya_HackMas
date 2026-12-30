@@ -410,7 +410,7 @@ def run(raw,s,rank,ctx,options,root):
         m.pending={}
         try:
             import calendar_conversation
-            result=calendar_conversation.route(q,s,m,bool(ctx.get('thread'))) or route(q,s,m,rank,ctx,options,root)
+            result=calendar_conversation.route(q,s,m,bool(ctx.get('thread')),raw) or route(q,s,m,rank,ctx,options,root)
         except (ValueError,OverflowError,IndexError):
             result=clarify('Check the date, time, selection or filters. Please provide a valid range.')
         if result:

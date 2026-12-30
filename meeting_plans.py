@@ -163,6 +163,10 @@ def decide(body:Decision):
             import server
             if pending['version']!=snapshot(server.get()):
                 raise HTTPException(409,'The records changed. Please prepare a new preview.')
+            if pending.get('operation')=='edit':
+                item=pending['items'][0]
+                server._change(dict(kind='meetings',row=dict(id=item['id'],revision=item.get('revision',0),**pending['patch'])))
+                return dict(text='Updated the reviewed local appointment.',ids=[item['id']])
             if pending.get('operation')=='complete':
                 item=pending['items'][0]
                 server._change(dict(kind='meetings',row=dict(id=item['id'],revision=item.get('revision',0)),complete=pending['outcome']))

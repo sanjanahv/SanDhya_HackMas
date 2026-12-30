@@ -20,7 +20,7 @@ export function Conversation({ a, turns, clear, ask, decide, inspect, photo, dis
     </div>}
     {!!a.availability?.length&&<div className="turnActions">{a.availability.map(slot=><button key={slot.time} onClick={()=>ask('Schedule a meeting on '+slot.time.slice(0,10)+' at '+slot.time.slice(11))}>{slot.time.replace('T',' ')} – {slot.end.slice(11)}</button>)}</div>}
     {a.preview && <section className="scheduleReview">
-      <strong><CalendarCheck size={18}/> {a.preview.operation==='complete'?'Record outcome':a.preview.operation==='cancel'?'Cancel meeting':a.preview.move ? "Reschedule" : "New meeting"} · Bengaluru time</strong>
+      <strong><CalendarCheck size={18}/> {a.preview.operation==='edit'?'Edit meeting':a.preview.operation==='complete'?'Record outcome':a.preview.operation==='cancel'?'Cancel meeting':a.preview.move ? "Reschedule" : "New meeting"} · Bengaluru time</strong>
       {a.preview.items.map(item => <p key={item.id}>
         <b>{item.name} · {item.site}</b><br/>{item.title}<br/>
         <time>{item.time.replace("T"," ")} – {item.end.slice(0,10) === item.time.slice(0,10) ? item.end.slice(11) : item.end.replace("T"," ")}</time>
