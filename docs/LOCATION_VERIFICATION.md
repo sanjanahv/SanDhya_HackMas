@@ -1,0 +1,30 @@
+# Location verification and rollback
+
+## Evidence hierarchy
+
+A capture records a photographer position. A property pin is an attributed point. A boundary is a shape. A display marker is a cartographic choice. A listing estimate may locate only a neighbourhood. Every observation retains its source, reference, WGS84 coordinates and reported accuracy when present. Read versions live on the enclosing record. The original file, EXIF, listing reference, history and separate device fix remain available. Neither a browser fix nor human confirmation confers independent verification.
+
+Run `python scripts/geo_audit.py` from the repository with the authorized private assets present. It checks the ignored baseline at tmp/phase4-inventory.json and writes the per-item report and footer crops under tmp/geo-private. Treat these, preview databases, logs, renders and history as private. The audit is specific to this source archive. It requires a checkpointed database. Do not overwrite the baseline to silence a mismatch.
+
+## Audit outcome
+
+Of 100 photographs, all 100 were approximate listing locations. Zero had original EXIF GPS, original capture timestamps, independently verified coordinates, independently verified pictured parcels or verified locality-only outcomes. Zero were classified as conflicting or completely without evidence. All 100 still need independent review. No recorded point fell inside a current parcel. No exact or perceptual duplicate candidates were flagged by the audit. There were 83 distinct points and 13 repeated point groups. Repeated estimates may reflect listing-level geocoding. Road placement is unknown without appropriate road evidence. A prior generated footer cannot establish capture date, GPS or ownership.
+
+All 96 parcel outlines matched the supplied auction KMZ and passed geometry and interior-marker checks. None was independently certified. No overlap above the audit threshold of 0.01 m² and no duplicate property points were detected. 62 differed from recorded area by over 10%. This warrants checking the original documents, dimensions and a survey. No automatic correction or inferred crosswalk is justified.
+
+## Review procedure
+
+1. In Map tools open Photos and filter unassigned, suggested, confirmed, conflicting, independently verified or rejected relationships. Examine the original, site number, capture metadata, listing evidence and viewing direction. A point inside an outline may be a camera facing away from the subject.
+2. Choose the relevant site and suggest, confirm or reject one link at a time. Add evidence notes. Review warnings and confirm the revision. Multiple subjects are allowed. Recheck photos individually when a property is moved.
+3. In Parcel inspect the source and area. Correct the pin by dragging, clicking, entering coordinates or choosing a local search result. Draw a boundary, edit vertices, or import a single WGS84 GeoJSON geometry or Feature. Click to append, drag to move, right-click to remove or use Remove last. Undo and redo operate on the draft. Review change distance, linked counts and warnings before saving.
+4. Revision history offers restoration with another confirmation. Regenerate the local footer by opening Preview footer. The private geo-exports directory inside FLOW_DATA contains revision-specific derivatives. Feature extraction uses the original photo. If source GPS is absent, the new estimate footer omits precise coordinates and artificial dates. The old demonstration copy remains separately accessible.
+
+## Optional independent evidence
+
+Only an operator with a reviewed external source should set FLOW_REVIEWED_EVIDENCE to an access-controlled local JSON array outside version control. No registry is enabled for this dataset. Each object requires kind (site or photo), exact id, integer spatial revision, role, reference, authority, method and timezone-aware verifiedAt. For pin, capture or display supply the exact lat and lon. For boundary supply a matching GeoJSON boundary. For link supply site and an already confirmed link. Invalid, duplicate, future-dated or mismatched evidence cannot confer a badge. Revisions invalidate the old attestation. Removing the setting removes the overlay. This file is a trust boundary. The software checks correspondence and cannot validate the issuer's real-world claims. Do not enter synthetic test evidence in a live registry.
+
+## Migration and recovery
+
+- Stop writers. Keep originals and derived assets separate. Use the SQLite backup API to copy the database and copy the matching media tree to a fresh private directory on D. Record hashes, verify integrity and run the program with FLOW_DATA set to the copy. Never point tests at a permanent database.
+- Read state and preview a change. Confirm one test correction. Inspect the new geo_history row, restore the prior revision and compare all business rows and source hashes. Run `python scripts/geo_acceptance.py` for an isolated exercise using generated files. No bulk migration is run. Only authorized confirmed edits append revisions.
+- For a single error use Revision history. For a deployment rollback stop writes, preserve the new database including history, restore a consistent backup and corresponding media to a new directory, verify integrity and repoint FLOW_DATA. Reconcile later legitimate edits before switching. Older code ignores this history and cannot display its corrections. Never discard the only copy of a post-migration database.
