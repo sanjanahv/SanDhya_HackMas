@@ -12,4 +12,3 @@ class Metrics(unittest.TestCase):
     self.assertEqual(r['metrics']['Meeting completion %'],0)
     self.assertEqual(report(s,[],end=datetime.date(2029,12,31))['sales'],[])
     self.assertIsNone(report(s,[],status='Available')['metrics']['Client conversion %'])
-

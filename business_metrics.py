@@ -45,4 +45,3 @@ def report(s,history,start=None,end=None,location='',status='',stage='',outcome=
         metrics={'Client conversion %':rate(sum(c['stage']=='Confirmed' for c in people),len(people)),'Meeting completion %':rate(done,len(meetings)),'Deleted appointments':cancelled,'Without photographs':sum(not t['photos'] for t in inventory),'Multiple active clients':sum(t['active']>1 for t in inventory),'No upcoming meeting':sum(not c['upcoming'] for c in people)},
         summary=f"{len(inventory)} current properties and {len(people)} clients. {done} of {len(meetings)} selected appointments completed. {len(sales)} dated sales. {unknown} currently sold properties lack sale dates.",
         coverage="Dates apply to meeting starts, deletions and recorded sale times in IST. Inventory and unique client stages are current. Rates use all selected clients or non-deleted appointments. No verified revenue or preference history available.")
-

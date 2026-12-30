@@ -43,4 +43,3 @@ def dashboard(start:dt.date|None=None,end:dt.date|None=None,location:str='',stat
         pdf.save();mime='application/pdf'
     else:raise HTTPException(422,'Unsupported format')
     return Response(buf.getvalue(),media_type=mime,headers={'Content-Disposition':f'attachment; filename="FlowFiles.{export}"','Cache-Control':'no-store'})
-

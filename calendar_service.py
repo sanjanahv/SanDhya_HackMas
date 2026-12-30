@@ -59,4 +59,3 @@ def calendar_insights(s,day=None):
     return dict(day=day.isoformat(),timezone='Asia/Kolkata',entries=entries,overdue=overdue,upcomingReminders=soon,
                 briefing=f'{len(entries)} recorded appointments for {day.isoformat()}; {sum(bool(e["conflicts"]) for e in entries)} with an overlap and {len(overdue)} past meetings awaiting an outcome.',
                 source='Local records only. Reminders work while this workspace is open.')
-
