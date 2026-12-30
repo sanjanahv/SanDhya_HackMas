@@ -166,6 +166,17 @@ class Hardening(unittest.TestCase):
    self.assertFalse(access.authenticate('Bearer '+token,True))
    writer=jwt.encode({**claims,'scope':'flowfiles:read flowfiles:write'},key,algorithm='RS256')
    self.assertTrue(access.authenticate('Bearer '+writer,True))
+   client=TestClient(AccessMiddleware(server.app.router))
+   a={'Authorization':'Bearer '+writer}
+   b={'Authorization':'Bearer '+jwt.encode({**claims,'sub':'second-user','scope':'flowfiles:read flowfiles:write'},key,algorithm='RS256')}
+   event=dict(id='oidc-private',time='2033-08-15T10:00',title='Personal fixture',googleId='personal',client='',site='',external=True)
+   window={'from':'2033-08-01','until':'2033-09-01','events':[event]}
+   self.assertEqual(client.post('/api/calendar/refresh',json=window,headers={'Authorization':'Bearer '+token}).status_code,403)
+   self.assertEqual(client.post('/api/calendar/refresh',json=window,headers=a).status_code,200)
+   self.assertNotIn('Personal fixture',client.get('/api/calendar/insights?day=2033-08-15',headers=b).text)
+   client.post('/api/calendar/disconnect',json={},headers=b)
+   self.assertIn('Personal fixture',client.get('/api/calendar/insights?day=2033-08-15',headers=a).text)
+   client.post('/api/calendar/disconnect',json={},headers=a)
    invalid=jwt.encode({**claims,'aud':'wrong-audience'},key,algorithm='RS256')
    with self.assertRaises(jwt.InvalidAudienceError):access.authenticate('Bearer '+invalid,False)
 
@@ -212,6 +223,17 @@ class Hardening(unittest.TestCase):
 if __name__=='__main__':unittest.main()
 
 class ReportIntegration(unittest.TestCase):
+ def test_inventory_review_version(self):
+  import business_api as b
+  key=server.get()['sites'][0]['id']
+  form=b.InventoryReview(id=key,revision=0,reviewed=True,features=['Trees'])
+  b.review_inventory(form)
+  try:
+   with self.assertRaises(server.HTTPException) as err:b.review_inventory(form)
+   self.assertEqual(err.exception.status_code,409)
+   self.assertEqual(b.dashboard()['reviews'][key]['features'],['Trees'])
+  finally:
+   with server.db:server.db.execute('DELETE FROM inventory_reviews WHERE id=?',(key,))
  def test_privacy_and_trends(self):
   import business_api as b
   today=b.local_now().date()

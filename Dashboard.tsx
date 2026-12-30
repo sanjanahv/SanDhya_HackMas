@@ -32,6 +32,13 @@ export default function Dashboard({d,open,select}){
  {error?<p role="alert">{error}</p>:!r?<div className="reportsLoading" role="status"><span>Calculating metrics…</span><i/><i/><i/></div>:<>
  <h3>{r.summary}</h3><p>{r.coverage}</p>
  {['pdf','xlsx'].map(k=><a key={k} href={base+'/api/analytics?'+params+'&export='+k} download>Download {k.toUpperCase()} </a>)}
+ <details><summary>Monthly client conversion</summary>
+ {r.conversion.length?r.conversion.map(v=><button key={v.month} onClick={()=>{view('meetings');search('');filter(()=>row=>row.state==='Completed'&&row.month===v.month)}}>{v.month} · {v.confirmed} of {v.clients} <meter max={100} value={v.percent}/> {v.percent}%</button>):<p>No completed appointments in this selection.</p>}</details>
+ <details><summary>Demand forecast and inventory gaps</summary>
+ <p>Estimate window: {r.forecastMonths.join(', ')}. Counts measure requests, not buyers. Matches use verified features on currently available properties in this selection.</p>
+ {r.supply.length?r.supply.map(v=><button className="reportRow" key={v.location+v.feature} onClick={()=>{view('inventory');search('');filter(()=>row=>row.location===v.location&&row.status==='Available')}}>{v.location} · {v.feature} · {v.requests} requests · {v.matches} matches ({v.reviewed}/{v.available} reviewed) · {v.gap} · Next month: {v.projected??'Insufficient data'}</button>):<p>No requests recorded in this selection.</p>}
+ </details>
+ <ReviewInventory r={r} reload={()=>reload(n=>n+1)}/>
  <Demand report={r} locations={options.location} refresh={()=>reload(n=>n+1)}/>
  <Density r={r} choose={ids=>{view("inventory");search("");filter(()=>row=>ids.includes(row.id))}}/>
  <div className="metrics">{Object.entries(r.metrics).map(([k,v])=><div key={k}>{k}<strong>{String(v??'Unavailable')}</strong></div>)}</div>
@@ -94,4 +101,27 @@ function Demand({report:r,locations,refresh}){
  <select aria-label="Requested location" name="location" required defaultValue=""><option disabled value="">Choose location</option>{Array.from(new Set<string>(locations)).map(v=><option key={v}>{v}</option>)}</select>
  <fieldset><legend>Choose up to six features</legend>{r.features.map(v=><label key={v}><input type="checkbox" name="tags" value={v}/>{v}</label>)}</fieldset>
  <p role="status">{message}</p><button className="primary" type="submit" disabled={saving}>Add anonymous count</button></form></details></section>
+}
+
+function ReviewInventory({r,reload}){
+ const [id,pick]=useState(''),[error,fail]=useState(''),[saving,busy]=useState(false)
+ const previous=r.reviews[id]
+ async function submit(e){
+  e.preventDefault()
+  const form=new FormData(e.currentTarget)
+  const features=form.getAll('feature'),reviewed=form.has('reviewed'),listed=form.get('listed')||null
+  if(features.length&&!reviewed)return fail('Verify the full feature list before saving.')
+  if(!confirm('Replace the review for '+id+'? Listing date: '+(listed||'unknown')+'. Features: '+(reviewed?features.join(', ')||'none':'unverified')))return
+  busy(true)
+  try{await api('analytics/inventory-review',{id,revision:previous?.revision||0,features,reviewed,listed});reload()}
+  catch(err){fail(err.message)}finally{busy(false)}
+ }
+ return <details><summary>Verify property features and listing date</summary>
+ <p>Use documented facts only. Leave the date blank when unknown. A full review means every unchecked feature is confirmed absent.</p>
+ <select aria-label="Property to verify" value={id} onChange={e=>{pick(e.target.value);fail('')}}><option value="">Choose property</option>{r.inventory.map(t=><option key={t.id} value={t.id}>{t.id} · {t.location}</option>)}</select>
+ {id&&<form key={id} onSubmit={submit}>
+ <label>Listing date<input type="date" name="listed" defaultValue={previous?.listed||''}/></label>
+ <fieldset><legend>Documented features</legend>{r.features.map(tag=><label key={tag}><input type="checkbox" name="feature" value={tag} defaultChecked={previous?.features.includes(tag)}/>{tag}</label>)}
+ <label><input type="checkbox" name="reviewed" defaultChecked={previous?.reviewed}/>I verified the full feature list</label></fieldset>
+ <button disabled={saving}>Save review</button><p role="alert">{error}</p></form>}</details>
 }

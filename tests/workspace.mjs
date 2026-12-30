@@ -14,10 +14,33 @@ page.on('pageerror',e=>{errors.push(e.message);console.log(e.message)});
 await page.route('**/*',r=>r.request().url().startsWith(origin+'/')?r.continue():r.abort());
 await page.route('**/api/state',async route=>{
  const response=await route.fetch();const state=await response.json();
+ state.google='browser-fixture';
  state.photos=state.sites.slice(0,2).map((t,i)=>({id:String(i).repeat(64),site:t.id,client:t.client,origin:'Test',landmark:'Fixture',notes:'',address:'Sample'}));
  await route.fulfill({response,json:state})
 });
 await page.route('**/api/media/*',r=>r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="800" height="450"><rect width="800" height="450" fill="teal"/></svg>'}));
+await page.addInitScript(()=>{
+ window.google={accounts:{oauth2:{
+  initTokenClient:({callback})=>({requestAccessToken:()=>callback({access_token:'disposable',expires_in:3600})}),
+  revoke:(_,callback)=>callback({success:true})
+ }}};
+});
+const fixtureDay=await page.evaluate(()=>new Date().toLocaleDateString('sv-SE'));
+const parent={id:'series',etag:'one',summary:'Fixture series',recurrence:['RRULE:FREQ=WEEKLY'],organizer:{self:true},start:{dateTime:fixtureDay+'T11:00:00+05:30',timeZone:'Asia/Kolkata'},end:{dateTime:fixtureDay+'T12:00:00+05:30',timeZone:'Asia/Kolkata'}};
+let updated=false;
+await page.route('https://www.googleapis.com/calendar/v3/**',async route=>{
+ const request=route.request(),url=new URL(request.url());
+ if(url.pathname.endsWith('/calendarList'))return route.fulfill({json:{items:[{id:'primary',primary:true,accessRole:'owner'}]}});
+ if(url.pathname.endsWith('/events'))return route.fulfill({json:{items:[{...parent,id:'instance',recurringEventId:'series'}]}});
+ if(url.pathname.endsWith('/events/series')){
+  if(request.method()==='PATCH'){
+   assert.equal(request.headers()['if-match'],'one');
+   Object.assign(parent,request.postDataJSON(),{etag:'two'});updated=true;
+  }
+  return route.fulfill({json:parent});
+ }
+ return route.abort()
+});
 await page.goto(origin);
 await page.getByText('Explore demo account').click();
 const audit=[];
@@ -63,6 +86,25 @@ await page.getByLabel('Requested location').selectOption({index:1});
 await page.getByLabel('Corner site').check();
 await page.getByText('Add anonymous count').click();
 await page.getByText(/1 logged requests/).waitFor();
+await page.getByText('Demand forecast and inventory gaps').click();
+await page.getByText(/Next month: Insufficient data/).waitFor();
+await page.getByText('Verify property features and listing date').click();
+await page.getByLabel('Property to verify').selectOption({index:1});
 await shot('trends');
+await page.keyboard.press('Escape');
+await page.locator('.cloud').click();
+await page.getByRole('button',{name:'Connect Google',exact:true}).click();
+await page.getByRole('button',{name:'Refresh & retry'}).click();
+await page.getByText(/Last successful sync/).waitFor();
+await page.keyboard.press('Escape');
+await page.getByText('Seven-day agenda',{exact:true}).click();
+await page.getByText('Review series · Fixture series').click();
+await page.getByRole('combobox',{name:'Repeat'}).selectOption('DAILY').catch(async err=>{console.log((await page.locator('.calendarTools').innerText()).slice(-1100));throw err});
+page.once('dialog',d=>d.accept());
+await page.getByText('Update all occurrences').click();
+await page.getByText('Google confirmed the series update.').waitFor();
+assert.ok(updated);assert.deepEqual(parent.recurrence,['RRULE:FREQ=DAILY']);
+await page.locator('.cloud').click();await page.getByRole('button',{name:'Disconnect',exact:true}).click();
+await page.getByText('Disconnected',{exact:true}).waitFor();
 assert.deepEqual(errors,[]);assert.deepEqual(audit.filter(([,rows])=>rows.length),[]);console.log('Passed browser checks');
 }finally{await browser.close()}
