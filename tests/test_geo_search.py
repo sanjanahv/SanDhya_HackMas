@@ -5,6 +5,8 @@ import uuid
 from unittest.mock import patch
 import requests
 import geo_dialogue
+from geo_roads import Roads,convert
+from geo_areas import Areas
 from geo_routes import plan,road
 from geo_search import Catalog,query
 from geo_core import legacy
@@ -33,6 +35,34 @@ class Search(unittest.TestCase):
             self.assertTrue(a,q)
             return a
 
+    def test_plot_scene_vs_map(self):
+        from visual_search import parse
+        for clue,ending in [('black tank','near it'),('yellow van','next to it'),('purple canopy','nearby')]:
+            prompt=f'find me plot which had a {clue} {ending}'
+            self.assertIsNone(geo_dialogue.route(prompt,self.s,self.memory,{'geo':{'results':[]}}))
+            self.assertEqual(parse(prompt).required,[[clue]])
+        self.assertEqual(parse('red truck near a blue gate').relations,[('near','red truck','blue gate')])
+        self.assertTrue(self.ask('Show plots with a hospital near it').get('spatial'))
+        self.assertTrue(self.ask('Show plots within 500 metres of a school').get('spatial'))
+
+    def test_showing_requires_evidence(self):
+        from visual_search import client_scene,scene_clients,parse
+        q='What was the name of the client we showed a plot with a yellow van near it?'
+        self.assertEqual(parse(client_scene(q)).required,[['yellow van']])
+        k=self.sites[0]['id']
+        p=dict(id=uuid.uuid4().hex,demoReference=True,referenceClients=[self.client])
+        out=dict(text='',sites=[k],photos=[dict(id=p['id'])])
+        e=dict(site=k,title='Site visit',client=self.client)
+        self.s['meetings']=[e]
+        scene_clients(out,[p],self.s)
+        self.assertEqual(out['clients'],[])
+        self.assertIn('Demo references only',out['text'])
+        e['completed']='recorded'
+        out['text']=''
+        scene_clients(out,[p],self.s)
+        self.assertEqual(out['clients'],[self.client])
+        self.assertIn(self.s['clients'][0]['name'],out['text'])
+
     def test_search(self):
         filters=dict(conditions=[dict(point=self.p,radius=1000)],excludeSold=True)
         self.assertEqual(len(query(self.sites,filters,self.local)),3)
@@ -48,7 +78,86 @@ class Search(unittest.TestCase):
         y,x=self.y,self.x
         area=legacy([[y-.1,x],[y+.1,x],[y+.1,x+.01],[y-.1,x+.01]])
         self.assertEqual(len(self.ask('Search the visible map area',region=area)['sites']),3)
+
         self.assertEqual(len(self.ask('Show properties in my selected map area',region=area)['sites']),3)
+
+    def test_near_named_area(self):
+        name='North '+uuid.uuid4().hex[:8]
+        alias=uuid.uuid4().hex[:8]+' Layout'
+        node=dict(type='node',id=1,**self.p,tags=dict(place='suburb',name=name,alt_name=alias))
+        def source(*rows):
+            return Areas(dict(osm3s=dict(timestamp_osm_base='fixture'),elements=rows))
+        with patch('geo_dialogue.areas',return_value=source(node)):
+            for prompt in [f'Show me out plots near "{name}" area',
+                           f'Show our properties around “{alias}” locality',
+                           'Sites close to '+alias.split()[0],
+                           'Show me plots near '+name.replace(' ','')]:
+                result=self.ask(prompt)
+                self.assertEqual(result['sites'],[r['id'] for r in self.sites[:3]],prompt)
+                self.assertEqual(result['geographic']['conditions'][0]['point']['name'],name)
+            self.assertEqual(self.ask('Show 2 closest sites to '+name)['sites'],[r['id'] for r in self.sites[:2]])
+            self.assertFalse(self.ask('Show plots within 10 metres of '+name)['sites'])
+            self.sites[0]['status']='Reserved'
+            self.assertEqual(self.ask(f'Show available plots near "{name}" area')['sites'],
+                             [r['id'] for r in self.sites[1:3]])
+            self.assertEqual(self.ask('Show me plots near '+uuid.uuid4().hex+' area')['kind'],'clarify')
+            for t in self.sites:t['lon']+=.3
+            result=self.ask('Show available plots near '+name)
+            self.assertIn('closest alternative',result['text'])
+            self.assertEqual(result['sites'],[self.sites[1]['id']])
+            self.assertFalse(self.ask('Show available plots within 2 km of '+name)['sites'])
+        with patch('geo_dialogue.areas',return_value=source(node,dict(node,id=2,lon=self.x+.2))):
+            self.assertEqual(self.ask('Show plots near '+name)['kind'],'clarify')
+
+    def test_named_corridor(self):
+        base=uuid.uuid4().hex
+        title=base+' Avenue'
+        alias=uuid.uuid4().hex+' Road'
+        def segment(name,x,bottom,top):
+            return dict(type='way',tags=dict(name=name,highway='primary',alt_name=alias),
+                        geometry=[dict(lat=self.y+y,lon=self.x+x) for y in (bottom,top)])
+        def network(*ways):
+            return Roads(convert(dict(osm3s=dict(timestamp_osm_base='fixture'),elements=ways)))
+        a=segment(title,0,-.05,.05)
+        b=segment(uuid.uuid4().hex+' Street',0,.05,.08)
+        db=network(a,b)
+        with patch('geo_dialogue.roads',return_value=db),patch('geo_search.roads',return_value=db):
+            # A road through the middle is close even if the endpoints are far away.
+            query_text='Show me a plot near '+alias+'.'
+            reply=self.ask(query_text)
+            self.assertEqual(reply['sites'],[self.sites[0]['id']])
+            self.assertLess(reply['geographic']['results'][0]['distances'][0]['metres'],120)
+            self.assertEqual(len(self.ask('Find plots within 1 km of '+alias[:-4]+'Rd.')['sites']),3)
+            self.sites[0]['status']='Sold'
+            self.assertEqual(self.ask('Find an available plot near '+title)['sites'],[self.sites[1]['id']])
+            self.sites[1]['lon']+=1
+            self.assertEqual(self.ask('Show available plots along '+title)['sites'],[self.sites[2]['id']])
+            self.sites[2]['lon']+=1
+            distant=self.ask('Find available plots near '+alias)
+            self.assertIn('closest alternative',distant['text'])
+            self.assertEqual(len(distant['sites']),1)
+            self.assertFalse(self.ask('Find available plots within 2 km of '+title)['sites'])
+            self.assertEqual(self.ask('Show a plot near '+uuid.uuid4().hex+' Road')['kind'],'clarify')
+        with patch('geo_dialogue.roads',return_value=network(a,segment(b['tags']['name'],.1,.05,.08))):
+            self.assertEqual(self.ask(query_text)['kind'],'clarify')
+        with patch('geo_dialogue.roads',return_value=None):
+            self.assertEqual(self.ask(query_text)['kind'],'clarify')
+
+    def test_client_and_area_constraints_use_same_spatial_results(self):
+        a=self.ask('Which clients are interested in available sites above 51 sqm within 1 km of a school?')
+        self.assertEqual(a['sites'],[self.sites[2]['id']])
+        self.assertEqual(a['clients'],[self.client])
+        self.sites[2]['interests'][self.client]='Rejected'
+        b=self.ask('Which clients are interested in available plots over 550 square feet near a school?')
+        self.assertEqual(b['sites'],a['sites'])
+        self.assertEqual(b['clients'],[])
+
+    def test_separate_ways_are_not_joined(self):
+        name=uuid.uuid4().hex+' Street'
+        lines=[[[self.x,self.y+i], [self.x,self.y+2*i]] for i in (-.05,.05)]
+        db=Roads(dict(timestamp='fixture',ways=[[name,[],line] for line in lines]))
+        distance,_=db.nearest(self.p,name,db.segments(name))
+        self.assertGreater(distance,5000)
 
     def test_language(self):
         for q in ('Show plots within one kilometre of a metro station','ಮೆಟ್ರೋ ನಿಲ್ದಾಣದ ಹತ್ತಿರ ಇರುವ ಸೈಟ್‌ಗಳನ್ನು ತೋರಿಸಿ',

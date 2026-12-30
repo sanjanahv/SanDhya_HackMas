@@ -42,6 +42,7 @@ def remember(m,a,s,q):
     m.revisions={(k,x):records[k].get(x,{}).get('revision',0) for k,items in m.previous.items() for x in items}
     m.last_query=q
     if a.get('comparison'):m.filter_text='compare'
+    elif a.get('inventory'):m.filter_text='inventory'
     elif a['kind']=='visual':m.filter_text='visual'
     else:m.filter_text=''
 
@@ -450,6 +451,9 @@ def run(raw,s,rank,ctx,options,root):
             discard_preview=(re.search(r'\b(?:discard|cancel|stop)\b',q) and
                              re.search(r'\b(?:plan|preview|proposal|proposed)\b',q))
             result=None if discard_preview else calendar_conversation.route(q,s,m,bool(ctx.get('thread')),raw)
+            if not result and not discard_preview:
+                from inventory_queries import route as inventory
+                result=inventory(raw,q,s,m,ctx)
             if not result and not discard_preview:
                 import geo_dialogue
                 result=geo_dialogue.route(raw,s,m,ctx)

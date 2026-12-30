@@ -6,6 +6,8 @@ import os
 from pathlib import Path
 from shapely import STRtree, Point, box
 from geo_core import distance, point, valid, geometry, inside, scalar
+from geo_roads import roads
+from geo_areas import areas
 
 
 def position(s):
@@ -97,11 +99,18 @@ def query(sites,filters,places=None):
             anchor=points.get(c['site'])
             if not anchor:raise ValueError('Missing reference property')
         r=radius(c['radius']) if 'radius' in c else None
-        if category:
+        road = c.get('road')
+        corridor = None
+        if road:
+            network = roads()
+            if not network or not isinstance(road,str) or category or anchor:
+                raise ValueError('Choose one mapped road for this condition.')
+            corridor = network, road, network.segments(road)
+        elif category:
             if category not in places.categories:raise ValueError('No local coverage for '+str(category)[:50]+'. This does not establish absence.')
         elif not anchor:raise ValueError('Select a valid location')
         elif r and not c.get('away'):allowed&={p['id'] for p in index.window(anchor,r)}
-        tests.append((category,anchor,r,c.get('away')))
+        tests.append((category,anchor,r,c.get('away'),corridor))
     results=[]
     for s in sites:
         k=s['id']
@@ -114,8 +123,11 @@ def query(sites,filters,places=None):
         if filters.get('minArea') and float(s.get('record') or 0)<scalar(filters['minArea']):continue
         pt=points[k]
         distances=[]
-        for category,anchor,r,away in tests:
-            if category:d,p=places.categories[category].nearest(pt)
+        for category,anchor,r,away,corridor in tests:
+            if corridor:
+                network,road,segments=corridor
+                d,p=network.nearest(pt,road,segments)
+            elif category:d,p=places.categories[category].nearest(pt)
             else:d,p=distance(pt,anchor),anchor
             if r is not None and (d<=r)==bool(away):break
             distances.append(dict(metres=d,place=p))
@@ -127,7 +139,9 @@ def lookup(text,sites,places):
     """Deliberately local, no implicit remote address lookup or reverse geocoding."""
     term=text.strip().casefold()
     if len(term)<3:return []
-    rows=[dict(name=s['id']+' · '+s['name'],source='Property pin',**position(s)) for s in sites
+    directory=areas()
+    rows=directory.lookup(term) if directory else []
+    rows+=[dict(name=s['id']+' · '+s['name'],source='Property pin',**position(s)) for s in sites
           if position(s) and term in (s['id']+' '+s['name']).casefold()]
     for name,items in places.names.items():
         if term in name:rows.extend(items)

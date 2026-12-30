@@ -99,10 +99,14 @@ def workspace(id:str):
             if any(v.get('client')==id or id in (v.get('interests') or {}) for v in (before,after)):
                 history.append(dict(at=at,action=kind+' '+('deleted' if not after else 'created' if not before else 'updated'),record=key))
             if len(history)>=200:break
+    return dict(preferences=preferences,features=FEATURES,locations=sorted({t['name'] for t in state['sites']}),duplicates=duplicates(client,state['clients']),recommendations=suggestions(state["sites"],preferences,facts),history=sorted(history,key=lambda h:h['at'],reverse=True)[:100])
+
+
+def suggestions(sites,preferences,facts):
     results=[]
     has_preferences=any(preferences[k] for k in ('locations','features')) or any(preferences[k] is not None for k in ('minArea','maxArea','budget'))
     if has_preferences:
-        for t in state['sites']:
+        for t in sites:
             if t['status']!='Available':continue
             if preferences['locations'] and t['name'] not in preferences['locations']:continue
             area=t.get('area');reasons=[];unknown=[]
@@ -118,4 +122,4 @@ def workspace(id:str):
                 else:reasons.append('Verified requested features')
             if preferences['budget'] is not None:unknown.append('Budget cannot be checked without verified price')
             results.append(dict(id=t['id'],reasons=reasons,unknown=unknown))
-    return dict(preferences=preferences,features=FEATURES,locations=sorted({t['name'] for t in state['sites']}),duplicates=duplicates(client,state['clients']),recommendations=sorted(results,key=lambda t:(len(t['unknown']),-len(t['reasons']),t['id'])),history=sorted(history,key=lambda h:h['at'],reverse=True)[:100])
+    return sorted(results,key=lambda t:(len(t['unknown']),-len(t['reasons']),t['id']))
