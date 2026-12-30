@@ -4,7 +4,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { strict as assert } from "node:assert";
 import fs from "node:fs";
 import path from "node:path";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID, randomInt } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
 
 const url = "http://127.0.0.1:8836";
@@ -36,9 +36,11 @@ try {
   assert.equal(initial.photos.length,fixture ? fixture.count-1 : 0);
   assert(!initial.cloudReady);
   const pin=initial.sites[0].geo.pin;
+  const preview={latitude:pin.lat+0.001,longitude:pin.lon,accuracy:15};
+  const actual={latitude:pin.lat,longitude:pin.lon,accuracy:9};
   browser=await chromium.launch({channel:"chrome",headless:true,
     args:["--disable-gpu","--disable-crash-reporter","--use-fake-device-for-media-stream"]});
-  const context=await browser.newContext({permissions:["camera","microphone"],viewport:{width:1280,height:920}});
+  const context=await browser.newContext({permissions:["camera","microphone"],geolocation:preview,viewport:{width:1280,height:920}});
   const p=await context.newPage();
   const errors=[];
   p.on("pageerror",e=>errors.push(e.message));
@@ -47,10 +49,11 @@ try {
     sessionStorage.setItem("flow.allow.browser","yes");
     localStorage.setItem("flow.voice.v3",JSON.stringify({provider:"browser",auto:false,output:"local"}));
     window.readings=[];
+    const locate=navigator.geolocation.getCurrentPosition.bind(navigator.geolocation);
     Object.defineProperty(navigator.geolocation,"getCurrentPosition",{value:(success,fail,options)=>{
       window.readings.push(options.maximumAge);
-      if (!window.deviceFix) return fail({code:1});
-      success({coords:window.deviceFix,timestamp:Date.now()});
+      if (window.deferFix) { window.releaseFix=()=>success({coords:window.deferFix,timestamp:Date.now()}); return; }
+      locate(success,fail,options);
     }});
   });
   await p.goto(url);
@@ -79,7 +82,7 @@ try {
     return inputs.map(f=>createHash("sha256").update(f.buffer).digest("hex"));
   };
   let count=initial.photos.length;
-  const finish=async ids=>{
+  const finish=async (ids,inspect=false)=>{
     count+=ids.length;
     await p.locator(".job").getByText(new RegExp(ids.length+" indexed")).waitFor({timeout:65000});
     await p.locator(".job").getByText(new RegExp("^"+count+" searchable photo")).waitFor();
@@ -88,16 +91,28 @@ try {
     const result=ids.map(id=>photos.find(m=>m.id===id));
     assert(result.every(Boolean));
     for (const id of ids)assert.equal(createHash("sha256").update(fs.readFileSync(path.join(tmp,id))).digest("hex"),id);
-    await p.locator(".job button").last().click();
+    if (inspect) {
+      await p.getByRole("button",{name:"View extracted features"}).click();
+      await p.locator(".ff-evidence[open]").filter({hasText:label}).first().waitFor();
+      await p.getByRole("dialog").getByTitle("Close",{exact:true}).first().click();
+      await p.getByRole("dialog").waitFor({state:"hidden"});
+    } else await p.getByRole("button",{name:"Dismiss indexing summary"}).click();
     return result;
   };
   const first=await choose(1);
-  await toggle.check();
   assert.deepEqual(await readings(),[]);
-  await submit();
+  await toggle.check();
   await p.locator(".uploadLocationError").waitFor();
+  assert(await p.getByRole("button",{name:/Save & index/}).isDisabled());
   assert.equal((await state()).photos.length,count);
+  await context.grantPermissions(["geolocation","camera","microphone"],{origin:url});
+  await p.getByRole("button",{name:"Retry location"}).click();
+  await p.locator(".uploadDevice").getByText(/Device pin/).waitFor();
+  await p.evaluate(fix=>{window.deferFix=fix},actual);
+  await p.getByRole("button",{name:"Refresh location"}).click();
   await toggle.uncheck();
+  await p.evaluate(()=>{window.releaseFix();window.deferFix=null});
+  assert.equal(await p.locator(".uploadDevice").count(),0);
   await p.getByLabel("Locality / address").fill("Later upload");
   await p.getByLabel("Latitude",{exact:true}).fill(String(pin.lat));
   await p.getByLabel("Longitude",{exact:true}).fill(String(pin.lon));
@@ -108,8 +123,8 @@ try {
   assert.equal(manual.address,"Later upload");
   assert.equal(manual.geo.display.lat,pin.lat);
   assert(!manual.geo.device);
-  assert.deepEqual(await readings(),[0]);
-  console.log("PASS denied permission, manual coordinates, address, untouched original");
+  assert.deepEqual(await readings(),[0,0,0]);
+  console.log("PASS denial, retry, stale GPS ignored, manual location and original");
   if (fixture) {
     const {id}=fixture;
     const input={name:"upload.jpg",mimeType:"image/jpeg",buffer:fs.readFileSync(path.join(demo,id))};
@@ -147,13 +162,33 @@ try {
     await dismiss();
     await p.locator(".strip").getByText("Nearest images",{exact:false}).waitFor();
     const ids=await choose(4,false,input);
-    await p.getByLabel("Locality / address").fill("Test upload");
-    await p.getByLabel("Latitude",{exact:true}).fill(String(pin.lat));
-    await p.getByLabel("Longitude",{exact:true}).fill(String(pin.lon));
+    const name="Demo "+randomUUID().slice(0,8), phone="000"+randomInt(1000000,10000000);
+    await p.getByRole("button",{name:"Add new client"}).click();
+    await p.getByLabel("Full name",{exact:true}).fill(name);
+    const contact=p.getByLabel("Contact number",{exact:true});
+    await contact.fill("bad");
+    assert(!await contact.evaluate(el=>el.checkValidity()));
+    await contact.fill(phone);
+    assert(await contact.evaluate(el=>el.checkValidity()));
+    await p.getByRole("button",{name:"Choose existing client"}).click();
+    await p.getByRole("button",{name:"Add new client"}).click();
+    assert.equal(await contact.inputValue(),phone);
+    await toggle.check();
+    await p.locator(".uploadDevice").getByText(/Device pin/).waitFor();
+    assert((await p.locator(".uploadDevice").innerText()).includes(preview.latitude.toFixed(6)));
+    await context.setGeolocation(actual);
     await submit();
-    const [m]=await finish(ids);
+    const [m]=await finish(ids,true);
     assert.equal(m.id,id);
     assert(!m.landmark);
+    const saved=(await state()).clients.filter(c=>c.name===name);
+    assert.equal(saved.length,1);
+    assert.equal(saved[0].phone,phone);
+    assert.equal(m.client,saved[0].id);
+    assert.equal(m.geo.display.lat,actual.latitude);
+    assert.equal(m.geo.display.accuracyM,actual.accuracy);
+    assert(/^(Near |Device location)/.test(m.address));
+    console.log("PASS new client, contact, changed upload location, feature inspection and empty landmark");
     assert(m.features.objects.some(o=>o.label===label));
     const checkLibrary=async()=>{
       await p.locator(".strip sup").filter({hasText:new RegExp("^"+count+"$")}).waitFor();
@@ -165,7 +200,7 @@ try {
     await checkLibrary();
     execFileSync(python,["tests/holdout_photo.py","--verify",tmp,String(count),id]);
     console.log("PASS visible library, decoded thumbnail and count",count-1,"->",count);
-    const answer=await voice("Show me your photo with a "+label+" in it.");
+    const answer=await voice("Show me the photo I uploaded with a "+label+" in it.");
     assert(answer.photos.some(r=>r.id===id && r.evidence.matched.some(x=>x.includes("DETR"))));
     const match=p.locator("button.result img[src*='"+id+"']");
     await match.scrollIntoViewIfNeeded();
@@ -190,17 +225,21 @@ try {
   await p.setViewportSize({width:390,height:844});
   const priorReadings=await readings();
   const batch=await choose(2,true);
+  await context.setGeolocation(preview);
   await toggle.check();
+  await p.locator(".uploadDevice").first().getByText(/Device pin/).waitFor();
+  assert.equal(await p.locator(".uploadDevice").count(),2);
   await p.locator(".uploadLocationMode").scrollIntoViewIfNeeded();
   await p.screenshot({path:"renders/Upload-auto.png"});
-  await p.evaluate(pt=>{window.deviceFix={latitude:pt.lat,longitude:pt.lon,accuracy:9};},pin);
+  await context.setGeolocation(actual);
   await submit();
   const uploaded=await finish(batch);
-  assert.deepEqual(await readings(),[...priorReadings,0]);
+  assert.deepEqual(await readings(),[...priorReadings,0,0]);
   for(const m of uploaded) {
     assert.equal(m.geo.locationMode,"upload");
     assert.equal(m.geo.device.accuracyM,9);
     assert.equal(m.geo.display.lon,pin.lon);
+    assert.equal(m.geo.display.lat,pin.lat);
     assert.equal(m.geo.display.source,"Upload location");
     assert(!m.geo.capture);
     assert(!m.geo.display.verified);

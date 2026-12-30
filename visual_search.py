@@ -53,11 +53,21 @@ class Plan:
 # A pronoun referring to the requested plot or image is not another object.
 PLOT_REFERENCE = re.compile(
     r'\s+(?:(?:near|beside|behind|close to|in front of|alongside|opposite) '
-    r'(?:it|them|the (?:plot|site|property))|in (?:it|them)|nearby)$'
+    r'(?:it|them|the (?:plot|site|property))|(?:in|on) (?:it|them)|nearby)$'
 )
 
+IMAGE = r"(?:photos?|photographs?|images?|pictures?)"
+UPLOAD_REFERENCE = re.compile(
+    rf"\b(?:uploaded (?={IMAGE}\b)|(?P<image>{IMAGE}) "
+    r"(?:(?:that|which) )?(?:(?:i|we)(?: have)? |was |were )?(?:just )?uploaded\b)"
+)
+
+def upload_query(text):
+    """Separate the source of a photo from the things visible in it."""
+    return UPLOAD_REFERENCE.subn(lambda m: m['image'] or '', normalize(text))
+
 def describes_scene(text):
-    q = normalize(text)
+    q, _ = upload_query(text)
     subject = re.search(r'\b(?:plots?|sites?|propert(?:y|ies)|photos?|pictures?|images?|photographs?)\b', q)
     if not subject:
         return False
@@ -108,7 +118,7 @@ def scene_clients(out, pool, state):
 
 def parse(text: str) -> Plan:
     plan = Plan()
-    q = normalize(text)
+    q, _ = upload_query(text)
     q = re.sub(r'\b(?:your|our) (?=(?:photos?|pictures?|images?|photographs?|sites?|plots?|properties|property)\b)', '', q)
     if describes_scene(q):
         q = PLOT_REFERENCE.sub("", q)
@@ -229,6 +239,11 @@ def assess(meta, plan, notes=True):
 
 def rank(q, photos, use_notes=True):
     import vision
+    _, uploads = upload_query(q)
+    if uploads:
+        photos = [(m, v) for m, v in photos if not m.get('ref')]
+        if not photos:
+            return []
     plan = parse(q)
     terms = list(dict.fromkeys(t for g in plan.required for t in g))
     if len(terms)+len(plan.excluded)>16:

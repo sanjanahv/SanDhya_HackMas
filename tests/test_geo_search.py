@@ -39,9 +39,20 @@ class Search(unittest.TestCase):
         from visual_search import parse
         for clue in ('bus', 'purple canopy', 'wooden fence', uuid.uuid4().hex):
             for form in ('Show me your photo with a {} in it.',
+                         'Find the image I uploaded with a {} on it.',
+                         'Show the uploaded photograph featuring a {}.',
+                         'Show the pictures that we just uploaded showing a {} in them.',
                          'Find our pictures showing a {} in them'):
                 self.assertEqual(parse(form.format(clue)).required, [[clue]])
         self.assertEqual(parse('photos with a car beside a gate').relations, [('beside','car','gate')])
+
+    def test_uploaded_visual_scope(self):
+        from visual_search import rank
+        label = uuid.uuid4().hex
+        rows = [(dict(id=uuid.uuid4().hex, ref=ref, objects=[label]), []) for ref in (None, 'listing')]
+        with patch('vision.similarity',side_effect=RuntimeError):
+            result = rank('Find the picture I uploaded showing a '+label, rows)
+        self.assertEqual([r['id'] for r in result], [rows[0][0]['id']])
 
     def test_plot_scene_vs_map(self):
         from visual_search import parse
@@ -95,6 +106,9 @@ class Search(unittest.TestCase):
         node=dict(type='node',id=1,**self.p,tags=dict(place='suburb',name=name,alt_name=alias))
         def source(*rows):
             return Areas(dict(osm3s=dict(timestamp_osm_base='fixture'),elements=rows))
+        self.assertEqual(source(node).nearby(self.p),'Near '+name)
+        self.assertEqual(source(node).nearby(dict(lat=self.y+1,lon=self.x)),'')
+        self.assertEqual(source().nearby(self.p),'')
         with patch('geo_dialogue.areas',return_value=source(node)):
             for prompt in [f'Show me out plots near "{name}" area',
                            f'Show our properties around “{alias}” locality',

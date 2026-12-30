@@ -221,7 +221,13 @@ def add(file:UploadFile,info:str=Form()):
  if not t:
   m['site']='Pending-'+m['id'][:7]
  else:m.update(manual=True,linkedAt=dt.datetime.now(dt.timezone.utc).isoformat())
- if not m.get('address'):m['address']='Location unverified'
+ if not m.get('address','').strip():
+  from geo_areas import upload_label
+  if m['evidence'].get('locationMode')=='upload':
+   m['address']=upload_label(m['evidence']['device'])
+  elif m['evidence'].get('manual'):m['address']='Manual location'
+  elif m['evidence'].get('capture'):m['address']='Photo location'
+  else:m['address']='Location unverified'
  return jobs.submit(raw,m)
 @app.get('/api/job/{key}')
 def job(key:str,detail:bool=False):

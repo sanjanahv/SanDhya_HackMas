@@ -1539,7 +1539,7 @@ function App() {
               {jobs.pending ? jobs.step || "Indexing" : jobs.failed ? "Processing finished with failures" : "Indexing complete"} · {Math.round(100 * (1 - jobs.pending / jobs.total))}%
             </b>
             {!jobs.pending && (
-              <button onClick={() => progress(null)}>
+              <button aria-label="Dismiss indexing summary" onClick={() => progress(null)}>
                 <X />
               </button>
             )}
@@ -1579,6 +1579,13 @@ function App() {
             }}>Refresh photo library</button> :
             <div>{photos.length} searchable {photos.length === 1 ? "photo" : "photos"} in the library</div>
           )}
+          {!jobs.pending && !jobs.refreshFailed && jobs.lastIndexedId && (() => {
+            const photo = photos.find(m => m.id === jobs.lastIndexedId);
+            return photo?.features && <button className="outline" onClick={() => {
+              progress(null);
+              open("Photograph",photo);
+            }}>View extracted features</button>;
+          })()}
         </div>
       )}
       {modal && (

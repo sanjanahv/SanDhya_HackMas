@@ -158,7 +158,9 @@ class Hardening(unittest.TestCase):
   key=rsa.generate_private_key(public_exponent=65537,key_size=2048)
   claims=dict(sub='test-user',iss='https://identity.example',aud='flowfiles',exp=dt.datetime.now(dt.timezone.utc)+dt.timedelta(minutes=5),scope='flowfiles:read')
   env=dict(FLOW_MODE='production',FLOW_OIDC_JWKS='https://identity.example/keys',FLOW_OIDC_ISSUER=claims['iss'],FLOW_OIDC_AUDIENCE=claims['aud'])
-  with patch.dict(os.environ,env),patch.object(jwt,'PyJWKClient') as jwks:
+  # Rebuild the full FastAPI stack under the production fixture, then restore
+  # the demo stack. Calling the router alone skips FastAPI's request context.
+  with patch.dict(os.environ,env),patch.object(jwt,'PyJWKClient') as jwks,patch.object(server.app,'middleware_stack',None):
    jwks.return_value.get_signing_key_from_jwt.return_value.key=key.public_key()
    access=AccessMiddleware(server.app)
    token=jwt.encode(claims,key,algorithm='RS256')
@@ -166,7 +168,7 @@ class Hardening(unittest.TestCase):
    self.assertFalse(access.authenticate('Bearer '+token,True))
    writer=jwt.encode({**claims,'scope':'flowfiles:read flowfiles:write'},key,algorithm='RS256')
    self.assertTrue(access.authenticate('Bearer '+writer,True))
-   client=TestClient(AccessMiddleware(server.app.router))
+   client=TestClient(server.app)
    a={'Authorization':'Bearer '+writer}
    b={'Authorization':'Bearer '+jwt.encode({**claims,'sub':'second-user','scope':'flowfiles:read flowfiles:write'},key,algorithm='RS256')}
    event=dict(id='oidc-private',time='2033-08-15T10:00',title='Personal fixture',googleId='personal',client='',site='',external=True)

@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 import re
 
-from geo_core import valid
+from geo_core import valid, distance
 from nlp_entities import fold
 
 
@@ -18,6 +18,7 @@ def key(text):
 class Areas:
     def __init__(self, data):
         self.names = defaultdict(dict)
+        self.places = []
         if data.get('remark'):
             raise ValueError('Incomplete area export')
         timestamp = data['osm3s']['timestamp_osm_base']
@@ -28,10 +29,17 @@ class Areas:
                 continue
             item = dict(**pt, name=tags['name'], category=tags['place'], source='OpenStreetMap',
                         method='Locality point', reference='node/'+str(node['id']), timestamp=timestamp)
+            self.places.append(item)
             for field in ('name', 'alt_name', 'official_name', 'loc_name', 'short_name', 'name:en', 'name:kn', 'name:hi'):
                 for alias in tags.get(field, '').split(';'):
                     if key(alias):
                         self.names[key(alias)][node['id']] = item
+
+    def nearby(self, point):
+        # Locality nodes are approximate centres, never street addresses.
+        metres, name = min(((distance(point, place), place['name']) for place in self.places),
+                           default=(float('inf'), ''))
+        return 'Near ' + name if metres <= 1000 else ''
 
     def find(self, text):
         matches = list(self.names.get(key(text), {}).values())
@@ -71,6 +79,11 @@ def areas():
         return _load(path, path.stat().st_mtime_ns)
     except (OSError, TypeError, AttributeError, KeyError, ValueError):
         return None
+
+
+def upload_label(point):
+    catalog = areas()
+    return (catalog.nearby(point) if catalog else '') or 'Device location'
 
 
 def destination(q, distance):

@@ -4,7 +4,8 @@ from fastapi.responses import FileResponse
 import store
 import geo_store
 import geo_footer
-from geo_core import geometry, metrics, distance, valid, circle_summary
+from geo_core import geometry, metrics, distance, valid, circle_summary, point
+from geo_areas import upload_label
 from meeting_plans import principal
 
 router=APIRouter(prefix='/api/geo')
@@ -12,6 +13,15 @@ router=APIRouter(prefix='/api/geo')
 
 def dataset():
     with store.lock:return geo_store.read(store.db,store.state()['sites'])
+
+
+@router.post('/upload-locality')
+def upload_locality(body:dict):
+    try:
+        fix = point(body['lat'], body['lon'])
+    except (KeyError, ValueError, TypeError):
+        raise HTTPException(422, 'Invalid device coordinates')
+    return dict(label=upload_label(fix))
 
 
 @router.get('/history')
