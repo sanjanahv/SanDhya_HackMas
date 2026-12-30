@@ -115,6 +115,9 @@ export function useVoiceSession(callbacks){
     const pref=settings.current;
     if(cmd==="clear"){current.current.clear();return}
     if(cmd==="type"){typing("");return}
+    if(cmd==="stop" && /^cancel\b/i.test(q) && answer.current?.preview){
+      current.current.ask("cancel proposal");return;
+    }
     if(cmd==="stop"||cmd==="end"){stop();return}
     if(cmd==="mute"){change({sound:false});return}
     if(cmd==="pause"){pause();return}

@@ -80,7 +80,14 @@ try {
     const response=await fetch("/api/voice/synthesize",{method:"POST",headers:{"Content-Type":"application/json"},
       body:JSON.stringify({text,provider:"local"})});
     const ctx=new AudioContext();
-    const audio=await ctx.decodeAudioData(await response.arrayBuffer());
+    const syntheticInput=await response.arrayBuffer();
+    window.clipBytes=async data=>await new Promise(resolve=>{
+      const reader=new FileReader();
+      reader.onload=()=>resolve(reader.result.split(",")[1]);
+      reader.readAsDataURL(new Blob([data]));
+    });
+    window.inputWav=await window.clipBytes(syntheticInput);
+    const audio=await ctx.decodeAudioData(syntheticInput);
     window.synthDuration=audio.duration;
     window.tracks=[];window.playCount=0;window.overlap=0;
     window.times={};
@@ -127,6 +134,9 @@ try {
       window.times[k]=performance.now();
       const r=await request(url,opts);
       window.times[k+"End"]=performance.now();
+      if(window.movie && k==="voice/synthesize" && r.ok){
+        window.outputWav=r.clone().arrayBuffer().then(window.clipBytes);
+      }
       return r;
     };
   },sample);
@@ -171,7 +181,10 @@ try {
     }
   })();
   try{
-    await page.evaluate(()=>window.times={click:performance.now()});
+    await page.evaluate(start=>{
+      window.movie=true;
+      window.times={click:performance.now(),base:performance.now()-(Date.now()-start)};
+    },start);
     await button("Speak").click();
     await stage("Listening");
     await page.waitForFunction(()=>[...document.querySelectorAll(".listener i")].some(b=>b.offsetHeight>4));
@@ -195,6 +208,18 @@ try {
     await capture("07-Speaking");
     assert.equal(await page.evaluate(()=>window.rateAtStart),1.15);
     await button("Stop").click();
+    const clip=await page.evaluate(async()=>{
+      window.movie=false;
+      const t=window.times;
+      return {input:window.inputWav,output:await window.outputWav,
+        inputAt:t.granted+250-t.base,outputAt:t.playing-t.base,
+        rate:window.rateAtStart,stopAt:performance.now()-t.base};
+    });
+    for(const key of ["input","output"]){
+      fs.writeFileSync(dir+"/"+key+".wav",Buffer.from(clip[key],"base64"));
+      delete clip[key];
+    }
+    fs.writeFileSync(dir+"/timing.json",JSON.stringify(clip));
     await stage("Interrupted");await capture("08-Interrupted");
     await wait(500);
   }finally{recording=false;await movie;console.log("Capture",dir,frame)}
