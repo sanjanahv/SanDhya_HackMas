@@ -85,8 +85,47 @@ class VoiceTests(unittest.TestCase):
         self.assertEqual(normalize_voice('RT one two three',state),'RT-0123')
         self.assertIn('1200',normalize_voice('twelve hundred square feet',state))
         self.assertIn('6:15 pm',normalize_voice('at quarter past six pm',state))
+        self.assertEqual(normalize_voice('R T one two three',state),'RT-0123')
+        self.assertEqual(normalize_voice('one point five crore',state),'1.5 crore')
+        self.assertEqual(normalize_voice('thirty by forty',state),'30 by 40')
+        self.assertEqual(normalize_voice('four thirty tomorrow',state),'4:30 tomorrow')
+        self.assertEqual(normalize_voice('the day before yesterday',state),'2 days ago')
+        state['sites'][0]['number']='891'
+        self.assertEqual(normalize_voice('site number eight nine one',state),'RT-0123')
         state['sites'].append(dict(id='RT-123'))
         with self.assertRaises(ValueError):normalize_voice('RT one two three',state)
+
+    def test_scoped_conversation(self):
+        import server
+        from scripts.nlp_eval import fixture,NOW
+        self.assertEqual(server.database,':memory:')
+        self.addCleanup(server.save,server.state())
+        old=list(server.db.execute('select * from photos'))
+        def restore():
+            with server.db:
+                server.db.execute('delete from photos')
+                server.db.executemany('insert into photos values(?,?,?)',old)
+        self.addCleanup(restore)
+        server.db.execute('delete from photos')
+        fixture(server)
+        token=app_clock.override.set(NOW.replace(tzinfo=app_clock.IST))
+        self.addCleanup(app_clock.override.reset,token)
+        ctx={'voice':True,'thread':uuid.uuid4().hex}
+        def ask(q):return server.ask(dict(q=q,context=ctx))
+        before=server.db.total_changes
+        group=ask('List all available sites')['sites']
+        self.assertEqual(len(group),2)
+        self.assertEqual(ask('Show the second one')['sites'],group[1:])
+        self.assertFalse(ask('Who is interested in this site?')['clients'])
+        self.assertEqual(ask('And the first property?')['sites'],group[:1])
+        self.assertEqual(ask('Who is interested in it?')['clients'],['1'])
+        self.assertEqual(ask('When is their next meeting?')['events'][0]['id'],'e3')
+        self.assertTrue(ask('Compare both of them')['comparison'])
+        self.assertIn(group[0],ask('Which one is larger?')['text'])
+        self.assertEqual(ask('Show the fourth one')['kind'],'clarify')
+        self.assertEqual(ask('Who is interested in it?')['kind'],'clarify')
+        self.assertFalse(ask('What happened the day before yesterday?').get('events'))
+        self.assertEqual(before,server.db.total_changes)
 
     def test_new_records_spoken_path(self):
         import server

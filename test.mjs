@@ -37,7 +37,7 @@ try {
   await p.addInitScript(()=>{
     localStorage.readAnswers="on";
     sessionStorage.setItem("flow.allow.browser","yes");
-    localStorage.setItem("flow.voice.v3",JSON.stringify({provider:"browser",auto:true}));
+    localStorage.setItem("flow.voice.v3",JSON.stringify({provider:"browser",auto:true,output:"local"}));
   });
   p.setDefaultTimeout(9000);
   const errors = [];

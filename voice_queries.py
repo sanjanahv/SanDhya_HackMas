@@ -30,6 +30,11 @@ def normalize_voice(raw, state):
     q = re.sub(r'\s+', ' ', raw.strip().casefold()).strip('.,?! ')
     q = re.sub(r'^(?:wait|actually|hang on|sorry)[, ]+', '', q)
     q = re.sub(r'\s+instead$', '', q)
+    q = re.sub(r'\b(?:the )?day before yesterday\b','2 days ago',q)
+    q = re.sub(r'\b(quarter|half)\s+(past|to)\s+(\d{1,2})(?=[ap]m\b)',r'\1 \2 \3 ',q)
+    q = re.sub(r'\b('+NUM+r') point ((?:(?:'+NUM+r') )*(?:'+NUM+r'))(?= (?:lakh|crore|metres?|meters?))',
+               lambda m:number(m[1])+'.'+number(m[2]),q)
+    q = re.sub(r'\b(\d+)\s*[x×]\s*(\d+)\b',r'\1 by \2',q)
     q = re.sub(r'\b(?:b[. -]*d[. -]*a)\b[.]?', 'bda', q)
     q = re.sub(r'(?<=\w)-(?=[a-z]+\b)', lambda m:' ' if q[m.end():].split()[0] in DIGITS else '-', q)
     q = re.sub(r'\b([ap])\s*\.?\s*m\.?\b', r'\1m', q)
@@ -39,9 +44,16 @@ def normalize_voice(raw, state):
         if key:
             vocabulary.setdefault((key[1].lower(),int(key[2])), []).append(site['id'])
     prefixes = set(p for p,n in vocabulary) | {'bda'}
+    for prefix in prefixes:
+        if len(prefix)>1:
+            q=re.sub(r'\b'+r'[ .-]+'.join(prefix)+r'\b',prefix,q)
     q = re.sub(r'\b('+'|'.join(sorted(prefixes))+r')(?=\d)',r'\1 ',q)
     def identifier(m):
         label, digits = m[1], number(m[2])
+        if label in ('site','plot','parcel'):
+            matches=[s['id'] for s in state['sites'] if str(s.get('number',''))==digits]
+            if len(matches)>1:raise ValueError('Ambiguous site number')
+            if matches:return matches[0]
         if label not in prefixes:
             return label+' '+digits
         found = vocabulary.get((label,int(digits)),[])

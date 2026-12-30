@@ -30,6 +30,7 @@ class Memory:
     pending:dict=field(default_factory=dict)
     slots:dict=field(default_factory=dict)
     prior_client:str=''
+    voice_selection:dict=field(default_factory=dict)
     filter_text:str=''
     last_query:str=''
 

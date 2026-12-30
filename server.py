@@ -13,7 +13,7 @@ import vision
 app=FastAPI()
 from security import AccessMiddleware
 app.add_middleware(AccessMiddleware)
-app.add_middleware(CORSMiddleware,allow_origins=['https://localhost','capacitor://localhost'],allow_methods=['GET','POST'],allow_headers=['Content-Type'])
+app.add_middleware(CORSMiddleware,allow_origins=['https://localhost','capacitor://localhost'],allow_methods=['GET','POST'],allow_headers=['Content-Type','X-Flow-Voice-Consent'])
 import jobs
 pool,tasks=jobs.pool,jobs.tasks
 with lock,db:

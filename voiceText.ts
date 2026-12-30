@@ -97,7 +97,7 @@ export function command(raw:string) {
     repeat:/^(repeat|replay)( (that|it|the answer))?$/,
     pause:/^(pause|hold on)( speaking| listening)?$/,
     resume:/^(continue|resume)( speaking| listening)?$/,
-    stop:/^(stop|stop speaking|be quiet|silence)$/,
+    stop:/^(stop|stop speaking|be quiet|silence|cancel that)$/,
     slower:/^(speak |talk |go )?(slower|more slowly)$/,
     faster:/^(speak |talk |go )?(faster|more quickly)$/,
     mute:/^mute( voice| speech)?$/,

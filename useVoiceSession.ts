@@ -164,11 +164,11 @@ export function useVoiceSession(callbacks){
   }
   function begin(fromVoice:boolean){
     halt();
-    if(!fromVoice){end();display(false)}
+    if(!fromVoice){end();display(false)}else display(true);
     setText("");configure(false);move("Thinking");
   }
   function result(a){
-    answer.current=a;display(false);
+    answer.current=a;move("Idle");display(false);
     if(settings.current.sound)play(a);
     else rearm();
   }
@@ -209,7 +209,7 @@ export function useVoiceSession(callbacks){
   useEffect(()=>()=>{halt();clearTimeout(maximum.current)},[]);
   return {stage,o,change,reset,allow,continuous,conversation,level,note,track,visible,config,panel,devices,service,
     stop,close,forget,pause,resume,listen,finish:()=>input.current?.finish(),text,setText,uncertain,submit,typing,begin,result,
-    replay:(full?:boolean)=>play(answer.current,full),error,preview:()=>play({
+    sync:a=>{answer.current=a},replay:(full?:boolean)=>play(answer.current,full),error,preview:()=>play({
       text:"Welcome to FlowFiles. Your spoken answers will play at "+Math.round(o.speed*100)+" percent speed."
     },false,true),clear:()=>current.current.clear()};
 }

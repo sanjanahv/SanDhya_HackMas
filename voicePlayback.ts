@@ -81,6 +81,7 @@ export function speak(script:{text:string,lang:string}, o, status, done, fail){
       track={audio};
       audio.src=url=URL.createObjectURL(blob);
       audio.preservesPitch=true;
+      audio.defaultPlaybackRate=rate;
       audio.playbackRate=rate;
       audio.volume=volume;
       audio.onended=()=>void next();

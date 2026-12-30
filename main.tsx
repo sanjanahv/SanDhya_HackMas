@@ -445,6 +445,7 @@ function App() {
       v.forget();
       const current = thread.current;
       const token = answer.preview.token;
+      const decisionSeq=searchSequence.current;
       let text;
       try {
         const result = await api("decision", {thread:current, token, decision});
@@ -454,6 +455,8 @@ function App() {
         text = error.message + " Check the calendar before preparing another preview.";
       }
       if (current !== thread.current) return;
+      if(answer?.preview?.token===token && searchSequence.current===decisionSeq)
+        v.sync({...answer,preview:null,text});
       setAnswer(a => a?.preview?.token === token ? {...a, preview:null, text} : a);
       logTurns(old => [...old.slice(-19), {query:decision, text}]);
     }
