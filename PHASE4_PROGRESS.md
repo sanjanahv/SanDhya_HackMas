@@ -1,0 +1,11 @@
+# Phase 4 · Geospatial progress
+
+## 00 · Recovery
+Fetched GitHub and verified the clean Phase 3 tip db0ac4e45929ee2da9f65b7ce1a82c80e45e2162 with integrated workspace, calendar and reports. No newer Phase 3 commit. Created feature/phase4-geospatial at that tip. Run git status and git log before resuming. Never push main or modify the original backup. Use D-drive tmp and disposable databases, cloud budgets off. No new dependencies yet.
+
+Next steps are preservation hashes, private geographical audit, provenance and review services, map and assistant integration, benchmarks, documentation and verified publication. Preserve uncertainty throughout.
+
+## 01 · Inventory and private audit
+- Created tmp/phase4-inventory.json (525 SHA-256 hashes) and tmp/p4qa with SQLite backup before changing functionality. Database checkpointed, integrity OK. scripts/geo_audit.py wrote tmp/geo-private/audit.json and separate footer crops. All originals and generated copies match stored bytes. 100 listing estimates, no original EXIF GPS or dates, 83 unique points, 13 repeated groups, no contained pins or verified parcel links. PHOTO identifiers are listing labels. Reference clients are a demo mapping, not evidence.
+- All 96 valid polygons match the auction archive, 96 interior pins, zero overlaps above 0.01 m² and 62 area differences over 10%. Existing 52 clients and 62 meetings. Installed pyproj 3.7.2, pyshp 3.2.0, defusedxml 0.7.1 and pillow-heif 1.9.0. pip check passed. D free 138 GB, about 2.1 GB RAM available. No full GIS server required.
+- Public citywide OSM query returned 11,772 named features under ODbL, stored in ignored tmp/p4-osm.json. No private inputs sent. Updated requirements.txt, CI and .gitignore. Next build geometry, review, EXIF, spatial retrieval and UI.

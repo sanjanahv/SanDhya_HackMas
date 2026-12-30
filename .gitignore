@@ -40,3 +40,15 @@ token.json
 *.webm
 *.flac
 *.mp4
+/geo-private/
+/geo-data/
+/geo-exports/
+*.gpkg
+*.shp
+*.shx
+*.prj
+*.dbf
+*.geojson
+*.osm
+*.pbf
+*.gpx
