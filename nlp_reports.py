@@ -73,7 +73,7 @@ def comparison(s,ids,q):
     rows=[]
     for k in ids:
         site=lookup[k]
-        pics=[p for p in s['photos'] if p['site']==k]
+        pics=[p for p in s['photos'] if k in p.get('sites',[p['site']])]
         hints=list(dict.fromkeys(h['label'] for p in pics for h in p.get('features',{}).get('hints',[])))
         rows.append(dict(id=k,location=site.get('name'),area=site.get('record'),
                          status=site['status'],interested=len(active(site)),
@@ -200,7 +200,7 @@ def report(q,s,span,scope=None):
         if changes:return reply('Latest recorded reservation change: '+changes[0]['at'],sites=[changes[0]['id']])
         return reply('No dated reservation transition is available.','unavailable')
     if has('photographed|photographs?|photos?') and has('no assigned|unassigned|last sold|latest sold'):
-        keys={p['site'] for p in s['photos']}
+        keys={k for p in s['photos'] for k in p.get('sites',[p['site']])}
         rows=[t for t in sites if t['id'] in keys]
         if has('sold'):
             rows=[t for t in rows if t['status']=='Sold' and parse_iso(t.get('soldAt'))]

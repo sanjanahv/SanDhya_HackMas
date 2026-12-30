@@ -17,6 +17,8 @@ calendar_api.install()
 app.include_router(calendar_api.router)
 import business_api
 app.include_router(business_api.router)
+import geo_api,geo_store,geo_core
+app.include_router(geo_api.router)
 from security import AccessMiddleware
 app.add_middleware(AccessMiddleware)
 app.add_middleware(CORSMiddleware,allow_origins=['https://localhost','capacitor://localhost'],allow_methods=['GET','POST'],allow_headers=['Content-Type','X-Flow-Voice-Consent'])
@@ -38,6 +40,7 @@ def get():
  for c in s['clients']:c['stage']=stage(s,c['id'])
  with lock:
   metadata=[with_features(json.loads(x)) for x, in db.execute("select json_remove(meta,'$.regions') from photos order by rowid desc")]
+  geo_store.decorate(db,s['sites'],metadata)
  with lock:s.update(projects=ledger.records(db),assistantVersion=6,cloudReady=openai_tools.ready(),cloudStatus=openai_tools.cloud_budget.status(),deploymentMode=os.getenv('FLOW_MODE','demo'))
  return dict(**s,photos=metadata,google=os.getenv('GOOGLE_CLIENT_ID',''),maps=os.getenv('GOOGLE_MAPS_BROWSER_KEY',''))
 @app.post('/api/change')
@@ -53,6 +56,15 @@ def change(body:dict):
 def _change(body):
   s=state()
   from contracts import validate_change
+  if body.get('kind')=='sites' and isinstance(body.get('row'),dict):
+   row=body['row'].copy()
+   row.pop('geo',None)
+   current=next((t.copy() for t in s['sites'] if t['id']==row.get('id')),None)
+   if current:
+    geo_store.decorate(db,[current],[])
+    for k in ('lat','lon'):
+     if k in row and row[k]==current.get(k):row.pop(k)
+   body=dict(body,row=row)
   original,merged=validate_change(body,s)
   if body['kind']=='meetings' and original and (original.get('googleId') or original.get('syncStatus')) and not calendar_api.owns(original['id']):
    raise HTTPException(403,'Only the linked calendar owner can modify this appointment.')
@@ -165,11 +177,7 @@ def media(key:str):
  return FileResponse(root/key,media_type='image/jpeg' if key.endswith('.jpg') else Image.MIME.get(Image.open(root/key).format,'application/octet-stream'))
 @app.get('/api/address')
 def address(lat:float,lon:float):
- key=os.getenv('GEOCODING_KEY')
- if key:
-  try:return requests.get('https://maps.googleapis.com/maps/api/geocode/json',params={'latlng':f'{lat},{lon}','key':key},timeout=5).json()['results'][0]['formatted_address']
-  except Exception:pass
- if abs(lat-12.97)<.016 and abs(lon-77.513)<.015:return 'Nagarbhavi, Bengaluru (approx.)'
+ # Do not transmit private coordinates or infer a street address from a district.
  return ''
 def match(m):
  x,y=m.get('lat'),m.get('lon')
@@ -188,12 +196,8 @@ def check(file:UploadFile,info:str=Form('{}')):
  try:
   raw=file.file.read(30000001)
   if len(raw)>30000000:raise ValueError('30 MB maximum')
-  m=inspect(raw)
-  for k,v in json.loads(info).items():
-   if k in ('lat','lon','accuracy','date'):m[k]=v
-  m['site']=match(m)
+  m=geo_core.combine(inspect(raw),json.loads(info),geo_api.dataset()[0])
   with lock:m['duplicate']=bool(db.execute('select 1 from photos where id=?',(m['id'],)).fetchone())
-  m['origin']='GPS' if m['lat']!=None else 'Site centre'
   return m
  except Exception as e:raise HTTPException(400,'Check image format or size. '+str(e))
 @app.post('/api/add')
@@ -201,8 +205,14 @@ def add(file:UploadFile,info:str=Form()):
  raw=file.file.read(30000001)
  try:
   m=json.loads(info)
-  checked=inspect(raw)
-  m={k:v for k,v in m.items() if k in ('id','site','client','notes','lat','lon','accuracy','origin','date','address','landmark','manual')}
+  checked=geo_core.combine(inspect(raw),m,geo_api.dataset()[0])
+  if checked['evidence']['issues'] and m.get('ack') is not True:raise ValueError()
+  if m.get('pin'):
+   fix=geo_core.observe(m['pin'],'User-confirmed pin','Import')
+   checked['evidence']['manual']=fix
+   checked.update(lat=fix['lat'],lon=fix['lon'],origin=fix['source'])
+  m={k:v for k,v in m.items() if k in ('id','site','client','notes','address','landmark') and isinstance(v,str)}
+  m.update({k:v for k,v in checked.items() if k not in ('id','site')})
   if not isinstance(m,dict) or not all(k in m for k in ('id','site','client')):raise ValueError()
  except Exception:raise HTTPException(422,'Invalid image or metadata')
  if len(raw)>30000000 or hashlib.sha256(raw).hexdigest()!=m['id']:raise HTTPException(400,'File changed')
@@ -211,9 +221,8 @@ def add(file:UploadFile,info:str=Form()):
  if not t and m['site']!='pending':raise HTTPException(400,'Select a site')
  if not t:
   m['site']='Pending-'+m['id'][:7]
-  if m.get('lat') is None:m.update(origin='No GPS',lat=None,lon=None)
- elif m.get('lat') is None:m.update(lat=t['lat'],lon=t['lon'],origin='Site centre')
- if not m.get('address'):m['address']=(address(m['lat'],m['lon']) if m.get('lat') is not None else '') or (t['name'] if t else 'Location unverified')
+ else:m.update(manual=True,linkedAt=dt.datetime.now(dt.timezone.utc).isoformat())
+ if not m.get('address'):m['address']='Location unverified'
  return jobs.submit(raw,m)
 @app.get('/api/job/{key}')
 def job(key:str,detail:bool=False):
@@ -235,19 +244,9 @@ def landmark(body:dict):
  return get()
 @app.post('/api/link')
 def link(body:dict):
- if set(body)!={'id','site','verified'} or not all(isinstance(body[k],str) for k in ('id','site')) or body['verified'] is not True:raise HTTPException(422,'Choose a photo and confirm its site')
- with lock,db:
-  s=state()
-  t=next((t for t in s['sites'] if t['id']==body['site']),None)
-  found=db.execute('select meta from photos where id=?',(body['id'],)).fetchone()
-  if not t or not found or body.get('verified')!=True:raise HTTPException(400,'Verify the site number first')
-  m=json.loads(found[0])
-  m.update(site=t['id'],manual=True)
-  if m.get('ref'):m['notes']='Approximate listing location. Parcel linked manually.'
-  if m.get('client') and not t['client'] and t['status']=='Available':t.update(status='Reserved',client=m['client'])
-  ensure_link(t,m.get('client'))
-  db.execute('update state set content=?',(json.dumps(s),))
-  db.execute('update photos set meta=? where id=?',(json.dumps(m),m['id']))
+ if body.get('verified') is not True:raise HTTPException(422,'Confirm the selected site')
+ geo_api.review(dict(kind='photo',action='link',id=body.get('id'),site=body.get('site'),revision=body.get('revision',0),
+                     status='confirmed',confirm=True,ack=body.get('ack',False)))
  return get()
 @app.get('/api/search')
 def search(q:str):
@@ -283,11 +282,11 @@ def rank_photos(q,allowed=None,use_notes=True,all_scores=False,legacy=False):
   if area in q:
    def loc(name):
     return any(k in name.lower() for k in ['visvesvaraya','vishveswaraya','smv layout']) if area.startswith(('sir','smv')) else area in name.lower()
-   photos=[(m,v) for m,v in photos if loc(m['address']) or loc(sites[m['site']]['name'])]
+   photos=[(m,v) for m,v in photos if loc(m['address']) or any(loc(sites[k]['name']) for k in (m.get('sites') or [m['site']]))]
    q=q.replace(area,'')
  def keep(fn):
   nonlocal photos
-  photos=[(m,v) for m,v in photos if fn(m,sites[m['site']])]
+  photos=[(m,v) for m,v in photos if any(fn(m,sites[k]) for k in (m.get('sites') or [m['site']]))]
  if re.search(r'(?:latest|most recent|last) (?:meeting|visit)',q):
   past=[e for e in s['meetings'] if e.get('completed') or e['time']<=local_now().isoformat()]
   if not past:return []

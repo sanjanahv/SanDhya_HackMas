@@ -67,7 +67,11 @@ def with_features(meta):
  return meta
 
 def rows():
- with lock:return [(with_features(json.loads(m)),json.loads(v)) for m,v in db.execute('select meta,vec from photos order by rowid desc')]
+ import geo_store
+ with lock:
+  data=[(with_features(json.loads(m)),json.loads(v)) for m,v in db.execute('select meta,vec from photos order by rowid desc')]
+  geo_store.project_photos(db,[p for p,v in data],{s['id'] for s in state()['sites']})
+  return data
 def migrate():
  s=state()
  if not any(t['id'].startswith('NB-') for t in s['sites']):return
@@ -87,15 +91,17 @@ def inside(p,x,y):
   if (b>y)!=(e>y) and x<(d-a)*(y-b)/(e-b)+a:c=not c
  return c
 def inspect(raw):
- im=Image.open(io.BytesIO(raw))
- if im.width*im.height>50000000:raise ValueError('Image exceeds 50 megapixels')
- ex=im.getexif()
- gps=ex.get_ifd(34853)
- def coord(i):return sum(float(v)/60**j for j,v in enumerate(gps[i]))*(-1 if gps[i-1] in ('S','W') else 1)
- try:x,y=coord(2),coord(4)
- except Exception:x=y=None
- stamp=ex.get_ifd(34665).get(36867) or ex.get(306)
- return dict(id=hashlib.sha256(raw).hexdigest(),lat=x,lon=y,date=stamp,accuracy=gps.get(31) and float(gps[31]))
+ from pillow_heif import register_heif_opener
+ from geo_core import extract
+ register_heif_opener()
+ with Image.open(io.BytesIO(raw)) as im:
+  if im.format not in ('JPEG','PNG','HEIF','WEBP','TIFF','BMP','AVIF','GIF'):raise ValueError('Unsupported image')
+  if im.width*im.height>50000000:raise ValueError('Image exceeds 50 megapixels')
+  im.load()
+  key=hashlib.sha256(raw).hexdigest()
+  evidence=extract(im,key)
+  gps=evidence['capture'] or {}
+  return dict(id=key,evidence=evidence,lat=gps.get('lat'),lon=gps.get('lon'),date=evidence['capturedAt'],accuracy=gps.get('accuracyM'))
 def stamp(im,m):
  if m.get('ref'):
   from listing_footer import compose
@@ -137,7 +143,11 @@ def process(raw,m):
    if original.read_bytes()!=raw:raise ValueError('Original checksum conflict')
   finally:Path(output.name).unlink(missing_ok=True)
  elif original.read_bytes()!=raw:raise ValueError('Original checksum conflict')
- stamp(im.copy(),m).save(root/(id+'.jpg'),quality=92)
+ if m.get('evidence') and not m.get('ref'):
+  from geo_footer import render
+  from geo_store import photo
+  render(im.copy(),dict(m,geo=photo(m,set()))).save(root/(id+'.jpg'),quality=92)
+ else:stamp(im.copy(),m).save(root/(id+'.jpg'),quality=92)
  im.thumbnail((550,420))
  im.save(root/(id+'-sm.jpg'),quality=86)
  with lock,db:

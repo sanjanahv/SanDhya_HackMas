@@ -94,10 +94,17 @@ function App() {
     [answer, setAnswer] = useState<any>(),
     [context, remember] = useState<any>({}),
     [focus, fly] = useState(null),
+    [geoRequest, showGeo] = useState<any>(),
     [linked, link] = useState(false),
     [pending, busy] = useState(""),
     [marked, mark] = useState(true),
     [saving, savingNow] = useState(false);
+  const geoContext = React.useRef<any>({});
+  function reviewLocation(kind,id) {
+    finishClose();
+    go('Map');
+    showGeo({kind,id});
+  }
   const searchSequence = React.useRef(0);
   const [turns, logTurns] = useState<{query:string,text:string}[]>([]);
   const thread = React.useRef(crypto.randomUUID().replaceAll("-", ""));
@@ -116,6 +123,7 @@ function App() {
     logTurns([]);
     remember({});
     setAnswer(null);
+    showGeo(null);
     busy("");
     hits(null);
     type("");
@@ -187,6 +195,7 @@ function App() {
   }
   const select = React.useCallback((s) => {
     go("Map");
+    showGeo(current=>current ? {kind:"site",id:s.id} : current);
     open("Property details", s);
     fly(s);
   }, []);
@@ -362,7 +371,7 @@ function App() {
     searchAbort.current?.abort();
     const controller=searchAbort.current=new AbortController();
     const seq = ++searchSequence.current;
-    const session = {...context, thread:thread.current, voice:fromVoice, responseLanguage:fromVoice?v.o.reply:"auto"};
+    const session = {...context, geo:geoContext.current, thread:thread.current, voice:fromVoice, responseLanguage:fromVoice?v.o.reply:"auto"};
     busy("Checking records…");
     type(query);
     try {
@@ -430,7 +439,11 @@ function App() {
         });
       }
       if (a.events?.length) choose(a.events[0].time.slice(0, 10));
-      if (a.sites?.length === 1) fly({ ...site(a.sites[0]) });
+      if(a.geographic)showGeo(a.geographic);
+      else if (a.sites?.length === 1) {
+        showGeo(current=>current ? {kind:"site",id:a.sites[0]} : current);
+        fly({ ...site(a.sites[0]) });
+      }
       if (a.cloudStatus && d.cloudStatus !== a.cloudStatus) data(current => ({...current, cloudStatus:a.cloudStatus}));
       logTurns(old => [...old.slice(-19), {query, text:a.text}]);
       setAnswer(a);
@@ -500,7 +513,7 @@ function App() {
       ids = ss.map((s) => s.id);
     const a = photos.filter(
       (m) =>
-        ids.includes(m.site) ||
+        (m.sites || [m.site]).some(k=>ids.includes(k)) ||
         (isClient &&
           (m.client === item.id || m.referenceClients?.includes(item.id))),
     );
@@ -541,6 +554,7 @@ function App() {
             ))}
           </>
         )}
+        {!isClient && <button className="outline" onClick={()=>reviewLocation("site",item.id)}>Map tools · Inspect boundary</button>}
         {ss.map((s) => (
           <button
             className="site"
@@ -557,10 +571,10 @@ function App() {
                 {s.lat.toFixed(6)}, {s.lon.toFixed(6)} · {s.record} m²
               </small>
               <small>
-                Outline ≈ {s.area} m² ·{" "}
-                {Math.abs(s.area / Number(s.record) - 1) > 0.1
+                Outline ≈ {s.geo?.m2 ?? s.area} m² ·{" "}
+                {Math.abs((s.geo?.m2 ?? s.area) / Number(s.record) - 1) > 0.1
                   ? "Area mismatch · manual check required"
-                  : "BDA auction map · verify by survey"}
+                  : (s.geo?.source || "Outline")+" · verify by survey"}
               </small>
             </div>
             {badge(s)}
@@ -966,6 +980,7 @@ function App() {
           <>
             <button onClick={()=>setInspect(true)}>Inspect full screen</button>
             {inspect&&<Inspector items={matches?.some(m=>m.id===item.id)?matches:photos} photo={item} close={()=>setInspect(false)}/>}
+            <button className="outline" onClick={()=>reviewLocation("photo",item.id)}>Review location &amp; parcel links</button>
             <PhotoView photo={item} marked={marked} />
             <Evidence photo={item} full />
             <div className="row">
@@ -976,6 +991,7 @@ function App() {
                 Full size ↗
               </a>
             </div>
+            {item.ref && <a href={media({id:item.id},".jpg")} target="_blank" rel="noreferrer">Legacy display copy · demo date</a>}
             <h3>{item.address}</h3>
             {item.ref && (
               <button
@@ -983,6 +999,7 @@ function App() {
                 onClick={() => {
                   close();
                   go("Map");
+                  showGeo(null);
                   fly({ ...item });
                 }}
               >
@@ -1041,6 +1058,7 @@ function App() {
                   onClick={() => {
                     close();
                     go("Map");
+                    showGeo(null);
                     if (item.lat != null) fly({ ...item });
                   }}
                 >
@@ -1050,47 +1068,7 @@ function App() {
               </>
             )}
             {item.ref && <p>{item.notes}</p>}
-            {!site(item.site) && (
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  const sid = new FormData(e.currentTarget).get("verifiedSite");
-                  if (
-                    confirm(
-                      "I have verified that this photo belongs to " +
-                        sid +
-                        ". Link it?",
-                    )
-                  ) {
-                    try {
-                      data(
-                        await api("link", {
-                          id: item.id,
-                          site: sid,
-                          verified: true,
-                        }),
-                      );
-                      close();
-                    } catch (e) {
-                      note(e.message);
-                    }
-                  }
-                }}
-              >
-                <label>
-                  Link only after checking the site number
-                  <select required name="verifiedSite" defaultValue="">
-                    <option value="">No verified parcel</option>
-                    {sites.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.id} · #{s.number} · {s.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <button className="outline">Link verified site</button>
-              </form>
-            )}
+            {item.sites?.slice(1).map(k=><button key={k} onClick={()=>select(site(k))}>{k} · Confirmed link</button>)}
             {site(item.site) && (
               <button onClick={() => select(site(item.site))}>
                 {item.site} ·{" "}
@@ -1235,6 +1213,7 @@ function App() {
                       onClick={() => {
                         close();
                         go("Map");
+                        showGeo(null);
                         fly({ ...m });
                       }}
                     >
@@ -1387,6 +1366,7 @@ function App() {
         <div className="center">
           <WorkspaceControls open={open} toggle={()=>{v.close();setRail(!rail);go(rail?'Map':'Calendar')}}/>
           <SiteMap
+            geo={{request:geoRequest, show:showGeo, context:geoContext, refresh}}
             highlighted={preview || matches?.map((m) => m.id).join(",") || ""}
             clients={clients}
             openPhoto={(photo) => open("Photograph", photo)}
@@ -1396,7 +1376,7 @@ function App() {
               photos,
               focus,
               hits: matches?.some((m) => site(m.site))
-                ? matches.filter((m) => site(m.site)).map((m) => m.site)
+                ? matches.flatMap((m) => m.sites || [m.site])
                 : answer?.sites?.length
                   ? answer.sites
                   : null,

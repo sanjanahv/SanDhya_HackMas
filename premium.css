@@ -54,6 +54,7 @@ article[aria-label="Analytics"],article[aria-label="Compare properties"]{width:m
 :root:not([data-theme=dark]) .event small{color:#006457!important}
 :root:not([data-theme=dark]) .event.past small{color:#465d71!important}
 [data-theme=dark] kbd{color:#e1f3f6!important;background:#163646!important}
+[data-theme=dark] .geoLaunch{background:#183c4b!important;color:#ecffff!important;border-color:#507180!important}
 .loading.skeleton,.reportsLoading,.assistantPanel [role=status]:not(:empty),.calendarTools .skeleton,.job[role=status]{
  position:relative;overflow:hidden;border-radius:12px;min-height:40px;padding:12px}
 .reportsLoading{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}

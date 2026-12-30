@@ -1,0 +1,24 @@
+# Map providers and data handling
+
+## Local assets
+
+| Source | Use and limitations |
+| --- | --- |
+| [BDA auction map](https://eauctions.bdakarnataka.in/map) and the existing bda.kmz | The archive is the comparison source for the existing parcel arrays. It provides auction outlines. Survey certification and redistribution rights were not established. No new government files are published. |
+| Existing locator.json and DataMeet BBMP layer | Existing locality reference. Retain the original project's attribution and CC BY 4.0 notice. This layer cannot establish individual title boundaries. |
+| Local manifest, original images, listing references and audit CSV | Evidence for listing estimates. Do not scrape listing sites or upload private photos. An estimate does not identify a photographed plot. No authorized new listing or cadastral crosswalk was available. |
+| [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) | Partial snapshot of named features from the public Overpass interpreter. ODbL applies. Keep the credit visible and check database sharing obligations before redistributing an extract. This snapshot remains local. |
+
+One public regional query requested named city features without customer data, coordinates of individual listings, photos or names from the CRM. The source reported 2026-12-30T21:24:28Z. The extract normalized to 11,772 features across 18 categories including 87 metro, 24 rail, 3,816 bus stops, 1,463 schools and 1,143 hospitals. Classes depend on OSM tags. Coverage is uneven and some features have multiple tags. Way and relation centres are bounding-box centres, not necessarily an entrance. Highway and restaurant coverage was not targeted. A miss means unavailable in the loaded data.
+
+To provision a new authorized export use `python scripts/geo_landmarks.py <path-to-overpass.json>`. Choose a permitted bounded regional export with names, tags, node coordinates and centres for other objects, including the osm3s source timestamp. This offline command writes geo-data/landmarks.json atomically. Set FLOW_LANDMARKS to use another local array containing name, category, lat, lon, source and timestamp. Optional fields include aliases, method and reference. Use distinct category values such as metro, school, hospital, highway and bus_stop. Replacing the file refreshes the index on the next read. The application does not poll Overpass or retry remote lookups.
+
+## Online services
+
+- Existing satellite and transportation layers use Esri World Imagery and references. Preserve visible source credit and review current [Esri attribution guidance](https://developers.arcgis.com/documentation/mapping-apis-and-services/deployment/basemap-attribution/) and rights before public deployment. Ordinary browser tiles rendered in the desktop smoke test. No restricted tile cache or imagery is included in Git.
+- Existing street tiles use OpenStreetMap. Follow the [tile usage policy](https://operations.osmfoundation.org/policies/tiles/). No prefetch, offline harvesting or batch tile downloads. For offline work choose Boundary plan, which needs only the running local server. Online tile providers can infer the viewed area from tile requests.
+- Local address search covers CRM labels and imported names. Remote geocoding is disabled, even if legacy credentials exist. A zero-result state prompts a manual choice. No [public Nominatim](https://operations.osmfoundation.org/policies/nominatim/) autocomplete or private address submission is used.
+- The default visit view draws geodesic stop-to-stop legs. To opt into routing, an operator may provide FLOW_OSRM_DRIVING or FLOW_OSRM_WALKING pointing to an authorized [OSRM route API](https://project-osrm.org/docs/v5.24.0/api/) base URL. Use a server built with the corresponding profile. Support requires HTTPS or loopback HTTP. Never put credentials in a URL. No public demonstration endpoint is configured. After selecting a mode, the user must accept the coordinate-sharing prompt. Requests contain ordered coordinates. Unavailable, expired, malformed or timed-out responses leave the geographic order and straight-line legs available. No guessed travel time is displayed.
+- Google Maps handoff uses a [directions URL](https://developers.google.com/maps/documentation/urls/get-started) only on explicit confirmation for up to five stops. The mapping application receives the coordinates. The handoff was not launched during verification. Valhalla and GraphHopper were considered as alternatives. Neither an additional routing stack nor a commercial subscription was needed for the tested local workflows.
+
+No paid mapping, language, voice or geocoding calls were enabled during this work. Observed requests were for public data and ordinary existing map tiles. Provider invoices, commercial eligibility and future service availability were not independently verified.

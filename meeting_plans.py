@@ -31,6 +31,7 @@ class Memory:
     slots:dict=field(default_factory=dict)
     prior_client:str=''
     voice_selection:dict=field(default_factory=dict)
+    geo:dict=field(default_factory=dict)
     filter_text:str=''
     last_query:str=''
 
