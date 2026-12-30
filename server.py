@@ -1,4 +1,5 @@
 import openai_tools
+from app_clock import local_now
 from dotenv import load_dotenv
 load_dotenv()
 from store import *
@@ -63,8 +64,8 @@ def _change(body):
    newly_sold=site['status']!='Sold' or site['client']!=r['client']
    decide(site,r['client'],outcome)
    if site['status']!='Sold':site.pop('soldAt',None)
-   elif newly_sold and outcome=='Confirmed':site['soldAt']=dt.datetime.now().isoformat(timespec='seconds')
-   r.update(outcome=outcome,completed=dt.datetime.now().isoformat(timespec='seconds'))
+   elif newly_sold and outcome=='Confirmed':site['soldAt']=local_now().isoformat(timespec='seconds')
+   r.update(outcome=outcome,completed=local_now().isoformat(timespec='seconds'))
   if kind=='sites':
    original=next(t for t in s['sites'] if t['id']==r['id'])
    if r['status'] not in ('Available','Reserved','Sold'):raise HTTPException(400,'Invalid status')
@@ -78,7 +79,7 @@ def _change(body):
    if r['status']!='Sold':
     # update() merges the record below, so clear any previous sale timestamp.
     r['soldAt']=None
-   elif original['status']!='Sold' or original['client']!=primary:r['soldAt']=dt.datetime.now().isoformat(timespec='seconds')
+   elif original['status']!='Sold' or original['client']!=primary:r['soldAt']=local_now().isoformat(timespec='seconds')
    if not links:raise HTTPException(400,'Keep a client or enquiry linked to this plot')
   if kind=='sites' and r['status']=='Available':r['client']=''
   if kind=='clients' and not r.get('name','').strip():raise HTTPException(400,'Enter a client name')
@@ -95,7 +96,7 @@ def _change(body):
    else:a.append(r)
   if kind=='meetings':
    action='Deleted' if body.get('delete') else 'Completed' if body.get('complete') else 'Created' if not before else 'Rescheduled' if before['time']!=r['time'] else 'Updated'
-   s['calendarChanges'].insert(0,dict(action=action,at=dt.datetime.now().isoformat(timespec='seconds'),title=r['title'],time=r['time'],previous=before['time'] if before else '',client=r['client'],site=r['site'],id=r['id']))
+   s['calendarChanges'].insert(0,dict(action=action,at=local_now().isoformat(timespec='seconds'),title=r['title'],time=r['time'],previous=before['time'] if before else '',client=r['client'],site=r['site'],id=r['id']))
    s['calendarChanges']=s['calendarChanges'][:500]
   if not body.get('delete'):
    current=next(x for x in a if x['id']==r['id'])
@@ -259,7 +260,7 @@ def rank_photos(q,allowed=None,use_notes=True,all_scores=False,legacy=False):
   nonlocal photos
   photos=[(m,v) for m,v in photos if fn(m,sites[m['site']])]
  if re.search(r'(?:latest|most recent|last) (?:meeting|visit)',q):
-  past=[e for e in s['meetings'] if e.get('completed') or e['time']<=dt.datetime.now().isoformat()]
+  past=[e for e in s['meetings'] if e.get('completed') or e['time']<=local_now().isoformat()]
   if not past:return []
   last=max(past,key=lambda e:e.get('completed',e['time']))
   keep(lambda m,t:t['id']==last['site'] or (not last['site'] and t['client']==last['client']))
@@ -355,6 +356,17 @@ def project(body:dict):
    db.execute('INSERT INTO projects VALUES(?,?,?,?)',(uuid.uuid4().hex,name,when,dt.datetime.now(ledger.IST).isoformat()))
  return get()
 
+import dialogue,meeting_plans
+
+@app.post('/api/decision')
+def decision(body:meeting_plans.Decision):
+ return meeting_plans.decide(body)
+
+@app.post('/api/forget')
+def forget(body:dict):
+ meeting_plans.session(body.get('thread'),clear=True)
+ return {'cleared':True}
+
 @app.post('/api/ask')
 def ask(body:dict):
  if set(body)-{'q','google','context','cloud'} or not isinstance(body.get('q'),str) or len(body['q'])>450:raise HTTPException(422,'Use a question of at most 450 characters')
@@ -381,12 +393,15 @@ def ask(body:dict):
   s['meetings']=[e for e in s['meetings'] if not e.get('googleId') or (not google['from']<=e['time'][:10]<=google['until'] and not any(g.get('googleId')==e['googleId'] for g in google['events']))]+google['events']
   s['googleLive']=True
  ctx=body.get('context') or {}
- result=assistant_engine.run(query,s,rank_photos,ctx,body.get('cloud') or {},root)
+ if re.search(r'\b(?:reserv\w*|histor\w*|previously)\b',query,re.I):
+  with lock:
+   s['activity']=[dict(kind=k,id=i,at=a,before=json.loads(b or '{}'),after=json.loads(v or '{}')) for k,i,a,b,v in db.execute('SELECT kind,record_id,at,before_json,after_json FROM activity ORDER BY seq DESC LIMIT 500')]
+ result=dialogue.run(query,s,rank_photos,ctx,body.get('cloud') or {},root)
  result['query']=query
  result['lookupVersion']=4
- if result['kind']=='records' and len(result.get('clients',[]))==1 and result.get('sites'):
+ if not result.get('structured') and result['kind']=='records' and len(result.get('clients',[]))==1 and result.get('sites'):
   cid=result['clients'][0]
-  upcoming=sorted([e for e in s['meetings'] if e['client']==cid and not e.get('completed') and e['time']>=dt.datetime.now().isoformat()],key=lambda e:e['time'])
+  upcoming=sorted([e for e in s['meetings'] if e['client']==cid and not e.get('completed') and e['time']>=local_now().isoformat()],key=lambda e:e['time'])
   result['hasCalendar']=True
   result['events']=[dict(e,phase='Next appointment') for e in upcoming[:1]]
   from questions import fmt
@@ -397,5 +412,5 @@ def ask(body:dict):
  elif result['kind']=='changes':result['source']='Google Calendar browser relay + FlowFiles history' if google else 'FlowFiles change history'
  else:result['source']='FlowFiles'
  if result.get('projects') is not None:result['source']='FlowFiles projects'
- return assistant_engine.verify(result,s)
+ return dialogue.ground(assistant_engine.verify(result,s),s)
 if Path('dist').exists():app.mount('/',StaticFiles(directory='dist',html=True))

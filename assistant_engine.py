@@ -1,5 +1,6 @@
 """Ground cloud tool choices and conversational references in the current local snapshot."""
 import datetime as dt
+from app_clock import today
 import re
 import openai_tools as cloud
 from questions import answer,clean,period,requested_client,resolve
@@ -12,7 +13,7 @@ def project_answer(q,s):
     projects=s.get('projects',[])
     if not projects:
         return reply("FlowFiles doesn't have any project records yet. Add projects in Profile to track project completions.",'unavailable')
-    try:span=period(q,dt.datetime.now(IST).date())
+    try:span=period(q,today())
     except ValueError:return reply('Please check the project date.','clarify')
     if re.search(r'\b(quarter|year|between|since|before|after|past \d+|last \d+|previous \d+)\b',q) or (not span and re.search(r'\b20\d\d\b',q)):
         return reply('Specify a calendar day, week or month for project reporting.','clarify')
@@ -40,7 +41,7 @@ def contextual(q,s,ctx):
         for t in sites.values():
             if t['status']!='Sold':continue
             recorded=timestamp(t.get('soldAt')) or min((d for e in s['meetings'] if e.get('site')==t['id'] and e.get('outcome')=='Confirmed' and e.get('client')==t.get('client') and (d:=timestamp(e.get('completed')))),default=None)
-            if recorded and recorded.date()<=dt.datetime.now(IST).date():dated.append((recorded,t))
+            if recorded and recorded.date()<=today():dated.append((recorded,t))
         current=next((d for d,t in dated if t['id']==site['id']),None)
         if not current:return reply("The earlier selection has no current dated sale.",'clarify')
         back='previous' in q
@@ -73,8 +74,8 @@ def translate(plan,q,s):
     desc=clean(a.get('description',''))
     op=a.get('operation')
     if any(' '+v+' ' not in ' '+q+' ' for v in (name,when,desc) if v):return None
-    if when and not period(when,dt.datetime.now(IST).date()):return None
-    if period(q,dt.datetime.now(IST).date())!=period(when,dt.datetime.now(IST).date()):return None
+    if when and not period(when,today()):return None
+    if period(q,today())!=period(when,today()):return None
     if re.search(r'\b(before|after|year|quarter|since|between|morning|evening|afternoon|not|except|without|only|unsold|never|price|money|revenue|amount|cost|worth|commission|how much|profit|kengeri|anjanapura|banashankari|smv|visvesvaraya|arkavathy)\b',q):return None
     if when and tool not in ('sales','calendar','projects'):return None
     if re.search(r'\b(bda|site \d+|plot \d+|photo \d+|book|cancel|add|create|move|delete|reschedule|update|and|or)\b',q):return None

@@ -27,7 +27,7 @@ class AccessMiddleware(BaseHTTPMiddleware):
         scopes=claims.get('scope','')
         if not isinstance(scopes,str) or 'flowfiles:read' not in scopes.split():raise ValueError()
         if write and 'flowfiles:write' not in scopes.split():return False
-        return True
+        return claims['sub']
 
     async def dispatch(self,request,call_next):
         rid=uuid.uuid4().hex
@@ -39,8 +39,11 @@ class AccessMiddleware(BaseHTTPMiddleware):
         elif request.url.path.startswith('/api/'):
             try:
                 value=request.headers.get('authorization','')
-                if not await run_in_threadpool(self.authenticate,value,request.method not in ('GET','HEAD')):
+                identity=await run_in_threadpool(self.authenticate,value,request.method not in ('GET','HEAD'))
+                if not identity:
                     return JSONResponse({'detail':'Write access required','requestId':rid},403)
+                from meeting_plans import principal
+                principal.set(identity)
             except Exception:return JSONResponse({'detail':'Authentication required','requestId':rid},401)
         try:response=await call_next(request)
         except Exception:
