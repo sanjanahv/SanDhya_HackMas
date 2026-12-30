@@ -123,6 +123,7 @@ function App() {
     logTurns([]);
     remember({});
     setAnswer(null);
+    showGeo(null);
     busy("");
     hits(null);
     type("");
@@ -194,6 +195,7 @@ function App() {
   }
   const select = React.useCallback((s) => {
     go("Map");
+    showGeo(current=>current ? {kind:"site",id:s.id} : current);
     open("Property details", s);
     fly(s);
   }, []);
@@ -438,7 +440,10 @@ function App() {
       }
       if (a.events?.length) choose(a.events[0].time.slice(0, 10));
       if(a.geographic)showGeo(a.geographic);
-      else if (a.sites?.length === 1) fly({ ...site(a.sites[0]) });
+      else if (a.sites?.length === 1) {
+        showGeo(current=>current ? {kind:"site",id:a.sites[0]} : current);
+        fly({ ...site(a.sites[0]) });
+      }
       if (a.cloudStatus && d.cloudStatus !== a.cloudStatus) data(current => ({...current, cloudStatus:a.cloudStatus}));
       logTurns(old => [...old.slice(-19), {query, text:a.text}]);
       setAnswer(a);
@@ -986,6 +991,7 @@ function App() {
                 Full size ↗
               </a>
             </div>
+            {item.ref && <a href={media({id:item.id},".jpg")} target="_blank" rel="noreferrer">Legacy display copy · demo date</a>}
             <h3>{item.address}</h3>
             {item.ref && (
               <button
@@ -993,6 +999,7 @@ function App() {
                 onClick={() => {
                   close();
                   go("Map");
+                  showGeo(null);
                   fly({ ...item });
                 }}
               >
@@ -1051,6 +1058,7 @@ function App() {
                   onClick={() => {
                     close();
                     go("Map");
+                    showGeo(null);
                     if (item.lat != null) fly({ ...item });
                   }}
                 >
@@ -1205,6 +1213,7 @@ function App() {
                       onClick={() => {
                         close();
                         go("Map");
+                        showGeo(null);
                         fly({ ...m });
                       }}
                     >

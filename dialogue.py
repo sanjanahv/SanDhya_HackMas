@@ -131,7 +131,7 @@ def scope_query(q,m,s,rank):
         targets=select_ordinals(q,sites)
         if len(targets)!=1:return clarify('Select one linked property for similarity search.')
         vectors=rows()
-        seed=[v for x,v in vectors if x['site']==targets[0]]
+        seed=[v for x,v in vectors if targets[0] in x.get('sites',[x['site']])]
         if not seed:return clarify('The selected property has no linked image.')
         candidates=[(float(np.mean(seed,axis=0)@v),x) for x,v in vectors if x['site'] not in targets and
                     x['site'] in records['sites'] and ('available' not in q or records['sites'][x['site']]['status']=='Available')]
@@ -143,7 +143,9 @@ def scope_query(q,m,s,rank):
     if has('photograph|photo') and has('associated|client|linked'):
         if len(last.get('photos',[]))!=1:return clarify('Select a single photograph first.')
         photo=records['photos'][last['photos'][0]]
-        ids=ordered([k for k in [photo.get('client'),*photo.get('referenceClients',[])] if k in records['clients']])
+        keys=photo.get('sites',[photo.get('site')])
+        if photo.get('demoReference') and not keys:return clarify('A demo reference does not establish a client relationship. Confirm a parcel first.')
+        ids=ordered([k for k in [photo.get('client'),*[c for site in keys if site in records['sites'] for c in active(records['sites'][site])]] if k in records['clients']])
         return reply(f'{len(ids)} linked client records. A photo is not proof of a sale.',clients=ids)
     if has('first|second|third|other one|previous one') and not has('meeting|appointment|sale'):
         domain='clients' if has('client|clients') and not has('interested') else 'sites' if sites and not has('client') else 'clients'

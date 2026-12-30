@@ -25,7 +25,7 @@ CATEGORIES={
 }
 DIST=re.compile(r'\b(\d+(?:\.\d+)?|(?:'+NUM+r'|hundred|thousand)(?: (?:'+NUM+r'|hundred|thousand|point)){0,6})\s*(kilomet(?:er|re)s?|km[s]?|miles?|met(?:er|re)s?|m)\b')
 PROPERTY=r'plots?|sites?|propert(?:y|ies)|lands?|parcels?|layout'
-INTEREST=r'interested|linked clients?|associated|clients? (?:are |for )'
+INTEREST=r'interested|linked clients?|associated|clients? for (?:this|that|it|the selected)'
 
 
 def normalize(text):
@@ -83,6 +83,11 @@ def answer(q,s,m,ctx):
     mapctx=ctx.get('geo') or {}
     sites=s['sites']
     index={r['id']:r for r in sites}
+    if not any(position(r) for r in sites):return
+    if has('lakh|crore|rupees?|inr|price|budget|sq ft|dimensions?|feet|facing'):return
+    mentioned=re.findall(r'(?<!\w)[a-z]{2,12}-\d+[a-z0-9]*(?!\w)',q)
+    if any(k not in {i.casefold() for i in index} for k in mentioned):return
+
     scope=has(PROPERTY)
     units=list(DIST.finditer(q))
     nearest=has('closest|nearest|nearer')
@@ -106,6 +111,7 @@ def answer(q,s,m,ctx):
         choices=pic.get('sites',[])
         if len(choices)!=1:return unavailable('Choose one confirmed parcel link. A photograph alone cannot establish client interest.')
         selected=choices[0]
+    if has('administrative boundary|ward boundaries|municipal boundary|district boundary'):return unavailable('No verified administrative boundaries loaded.')
     if not (units or nearest or current or region or compare or visit or verified or follow or
             scope and (nearby or has('in|layout|location|on map|on the map')) or (interest and selected)):return
     if not scope and not follow and not (nearest or current or compare or region or visit or verified or interest or units or has('only|these|ones')):return
@@ -121,7 +127,8 @@ def answer(q,s,m,ctx):
                 return reply('Leading layouts · '+', '.join(f'{k} ({n})' for k,n in counts.most_common() if n==max(counts.values())),spatial=True)
             return
         if has('clients?|confirmed|rejected|and|or|larger|smaller|more|less|above|below|between|sq|feet|facing'):return
-    known=[k for k in index if re.search(r'(?<!\w)'+re.escape(k.casefold())+r'(?!\w)',q)]
+    known=[k for k in sorted(index,key=lambda k:q.find(k.casefold())) if re.search(r'(?<!\w)'+re.escape(k.casefold())+r'(?!\w)',q)]
+    if ' or ' in q and (nearby or nearest):return unavailable('Please choose one geographic constraint or combine them with and.')
     existing=[k for k in prior.get('ids',m.previous.get('sites',[])) if k in index]
     focus=known[0] if known else selected if selected in index else prior.get('focus') or (existing[0] if len(existing)==1 else None)
     if has('previous') and prior.get('previous') and not compare:focus=prior['previous']
@@ -131,9 +138,9 @@ def answer(q,s,m,ctx):
     miles=bool(has('miles?') or (prior.get('miles') and not units))
     sequence=known or mapctx.get('selection') or prior.get('order') or existing
     if any(k not in index for k in sequence):return unavailable('Selection changed. Refresh the map.')
-    if interest and not (follow or selected or known):return
+    if interest and not (follow or selected or known or nearby or units):return
     if (interest or photos) and not (scope and (nearby or units) and not photos):
-        if not focus:return unavailable('Select a single property first.')
+        if not focus or focus not in index:return unavailable('Select a single property first.')
         if interest:
             people=[c for c in s['clients'] if c['id'] in active(index[focus])]
             return reply(f'{focus} · Active CRM interest · '+(', '.join(c['name'] for c in people) or 'None recorded'),
@@ -166,6 +173,7 @@ def answer(q,s,m,ctx):
         tail=re.sub(r'^(?:the|an?|both) ','',tail)
         matches=places.names.get(tail,[])
         if len(matches)>1:return unavailable('Multiple landmarks share that name. Select a specific point using local search.')
+        if not matches and not units and not cats and has('trees?|gates?|scooters?|walls?|roads?|cars?|houses?|buildings?|vegetation|fences?'):return
         if matches:named=matches[0];cats=[]
         elif cats and re.match(r'^[a-z]+ ',tail) and not has('both|and|but') and tail.endswith(cats[-1][1]) and not re.match('(?:metro|railway|bus|train|gas|petrol|major|shopping|public) ',tail):
             return unavailable('Named landmark unresolved. Choose a point in Map tools.')
@@ -199,6 +207,12 @@ def answer(q,s,m,ctx):
     elif has('reserved'):filters['status']='Reserved'
     elif has('sold'):filters.update(dict(excludeSold=True) if has('exclude|without|except|not') else dict(status='Sold'))
     if has('confirmed'):filters['interest']='Confirmed'
+    if has('continue meeting|active interest'):filters['interest']='Continue meeting'
+    if has('rejected'):filters['interest']='Rejected'
+    if interest and (nearby or units):
+        names=[c for c in s['clients'] if c.get('name') and re.search(r'(?<!\w)'+re.escape(c['name'].casefold())+r'(?!\w)',q)]
+        if len(names)!=1:return unavailable('Give one full CRM client name to filter by interest.')
+        filters['client']=names[0]['id']
     if verified:filters['verified']=True
     if region:
         if mapctx.get('region'):filters['region']=mapctx['region']
@@ -235,7 +249,8 @@ def answer(q,s,m,ctx):
     if ids:why+=' · '+ids[0]+(' · '+detail if detail else '')
     if conditions:why+=' · Straight-line from recorded pins.'+(' Locality uses mean CRM position.' if loc else '')
     if cats or named and not loc:why+=' © OpenStreetMap contributors. Partial coverage.'
-    why+=' Independent verification unavailable.' if not verified else ' Independently verified pins only.'
+    if verified:why+=' Independently verified pins only.'
+    elif any(not (index[k].get('geo',{}).get('pin') or {}).get('verified') for k in ids):why+=' Includes unverified pins.'
     new=ids[0] if ids else None
     order=(prior.get('order') or existing) if (nearest or has('another')) and existing else ids
     m.geo=dict(ids=ids,focus=new,order=order,miles=miles,why=why,conditions=conditions,

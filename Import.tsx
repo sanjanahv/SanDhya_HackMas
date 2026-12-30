@@ -152,10 +152,7 @@ export default function Import({
           continue;
         }
         seen.add(m.id);
-        m.address =
-          m.lat != null
-            ? await api("address?lat=" + m.lat + "&lon=" + m.lon)
-            : "";
+        m.address = "";
         Object.assign(m, extra);
         m.client = "";
         m.notes = "";

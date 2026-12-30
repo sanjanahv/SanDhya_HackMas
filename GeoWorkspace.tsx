@@ -139,7 +139,9 @@ export function GeoWorkspace({
     Photos: false,
     Camera: false,
     Accuracy: false,
-    Amenities:true, Route:true, Device:true,
+    Amenities: true,
+    Route: true,
+    Device: true,
   });
   const [near, places] = useState([]),
     [categories, cats] = useState([]),
@@ -188,11 +190,13 @@ export function GeoWorkspace({
       queue === "All" ||
       (queue === "Unassigned"
         ? !p.sites?.length
-        : queue === "Conflicts"
-          ? p.geo?.issues?.length || p.sites?.length > 1
-          : Object.values<any>(p.geo?.links || {}).some(
-              (l) => l.status === queue,
-            )),
+        : queue === "Verified"
+          ? Object.values<any>(p.geo?.links || {}).some((v) => v.verified)
+          : queue === "Conflicts"
+            ? p.geo?.issues?.length || p.sites?.length > 1
+            : Object.values<any>(p.geo?.links || {}).some(
+                (l) => l.status === queue,
+              )),
   );
   const selectedPhotos = photos.filter((p) => p.sites?.includes(key));
   function reset() {
@@ -223,7 +227,7 @@ export function GeoWorkspace({
     if (!s) return;
     show("Parcel");
     pick(s.id);
-    if(s.id!==key)places([]);
+    if (s.id !== key) places([]);
     link(s.id);
     const pts = edges(s).map((p) =>
       Array.isArray(p) ? { lat: p[0], lon: p[1] } : fix(p),
@@ -287,7 +291,7 @@ export function GeoWorkspace({
   }, [req]);
   useEffect(() => {
     const p = position(site);
-    if (!p) return;
+    if (!p) { places([]); return; }
     const c = new AbortController();
     api("geo/nearby", p, c.signal)
       .then((r) => {
@@ -553,7 +557,7 @@ export function GeoWorkspace({
           radius: region.circle.radius,
         }),
       );
-    for (const r of (layers.Amenities?near:[]))
+    for (const r of layers.Amenities ? near : [])
       dot(r, "#804cac", r.name + " · " + lengthText(r.metres), 6);
     if (route && layers.Route) {
       add(
@@ -572,7 +576,13 @@ export function GeoWorkspace({
     }
     if (review?.data.proposed.boundary)
       add(L.geoJSON(review.data.proposed.boundary, { style }));
-    if (pin && mode === "pin") {
+    if (
+      Number.isFinite(pin?.lat) &&
+      Number.isFinite(pin?.lon) &&
+      Math.abs(pin.lat) <= 90 &&
+      Math.abs(pin.lon) <= 180 &&
+      mode === "pin"
+    ) {
       add(
         L.marker(ll(pin), {
           draggable: !review,
@@ -811,6 +821,12 @@ export function GeoWorkspace({
         {coords(position(subject))} ·{" "}
         {position(subject)?.verified ? "Verified" : "Unverified"}
       </small>
+      {position(subject)?.verified && (
+        <small>
+          {position(subject).authority} · {position(subject).method} ·{" "}
+          {position(subject).verifiedAt}
+        </small>
+      )}
       {g?.capture && <small>Camera GPS · {coords(g.capture)}</small>}
       {g?.device && (
         <small>
@@ -878,7 +894,7 @@ export function GeoWorkspace({
               </button>
             ))}
           </div>
-          <div className="geoBody" key={tab+mode+!!review+photo}>
+          <div className="geoBody" key={tab + mode + !!review + photo}>
             {msg && (
               <div role="status" className="geoNotice">
                 {msg}
@@ -1321,7 +1337,10 @@ export function GeoWorkspace({
                             straight-line
                           </small>
                         ))}
-                        <b>{g?.source} · Unverified</b>
+                        <b>
+                          {g?.source} ·{" "}
+                          {g?.verified ? "Verified outline" : "Unverified"}
+                        </b>
                         <Measurements g={g} />
                         <div className="geoRow">
                           <button onClick={() => begin("draw")}>
@@ -1412,6 +1431,7 @@ export function GeoWorkspace({
                           "confirmed",
                           "rejected",
                           "Conflicts",
+                          "Verified",
                         ].map((k) => (
                           <option key={k}>{k}</option>
                         ))}
@@ -1473,7 +1493,8 @@ export function GeoWorkspace({
                         </small>
                         {Object.entries<any>(g.links).map(([k, v]) => (
                           <button key={k} onClick={() => link(k)}>
-                            {k} · {v.status} · {v.source}
+                            {k} · {v.verified ? "Verified" : v.status} ·{" "}
+                            {v.source}
                           </button>
                         ))}
                         <select

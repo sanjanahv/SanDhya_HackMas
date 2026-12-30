@@ -18,7 +18,7 @@ def lines(m):
     else:label=p['source']+'  /  Unverified'
     info=[]
     for fix in (g.get('capture'),g.get('device'),g.get('manual') or p):
-        if not fix or 'estimate' in fix['source'].lower():continue
+        if not fix or ('estimate' in fix['source'].lower() and not fix.get('verified')):continue
         row=f"{fix['source']}   {fix['lat']:.6f}, {fix['lon']:.6f}"
         if fix.get('accuracyM'):row+=f"   +/- {fix['accuracyM']:.1f} m"
         if row not in info:info.append(row)

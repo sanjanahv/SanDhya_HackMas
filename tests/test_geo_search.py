@@ -79,6 +79,9 @@ class Search(unittest.TestCase):
         self.assertEqual(len(self.ask('Exclude properties outside two kilometres')['sites']),1)
         self.assertIn('matching',self.ask('Explain why this property was selected')['text'])
 
+    def test_unrelated_count_does_not_borrow_map_focus(self):
+        self.assertIsNone(geo_dialogue.route('How many clients are there?',self.s,self.memory,dict(site=self.sites[0]['id'])))
+
     def test_no_provider(self):
         stops=[self.p,self.sites[0]]
         for exc in [requests.Timeout(),requests.HTTPError('expired')]:

@@ -107,7 +107,7 @@ def query(sites,filters,places=None):
         if filters.get('excludeSold') and s.get('status')=='Sold':continue
         if filters.get('verified') and not (s.get('geo',{}).get('pin') or {}).get('verified'):continue
         if filters.get('interest') and filters['interest'] not in s.get('interests',{}).values():continue
-        if filters.get('client') and filters['client'] not in s.get('interests',{}):continue
+        if filters.get('client') and s.get('interests',{}).get(filters['client']) not in ('Enquiry','Continue meeting','Confirmed'):continue
         if filters.get('minArea') and float(s.get('record') or 0)<scalar(filters['minArea']):continue
         pt=points[k]
         distances=[]

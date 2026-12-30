@@ -58,9 +58,9 @@ export function SiteMap({
   const gallery = view === "photos" || view.startsWith("ref:");
   const selected = listings.find((m) => "ref:" + m.ref === view);
   function fit(
-    group = sites.filter((s) => s.polygon?.length),
+    group = sites.filter((s) => s.polygon?.length || s.geo?.boundary),
   ) {
-    if (!group.length) return;
+    if (!group.length || !group.flatMap(edges).length) return;
     map.current.fitBounds(
       group.flatMap(edges),
       {
@@ -90,7 +90,7 @@ export function SiteMap({
       set(p.lat.toFixed(5) + "°, " + p.lng.toFixed(5) + "°");
     });
     m.on("zoomend", () => setZoom(m.getZoom()));
-    if(sites.length)fit();else m.fitWorld();
+    if(sites.some(s=>s.polygon?.length || s.geo?.boundary))fit();else m.fitWorld();
     const obs = new ResizeObserver(() => {
       m.invalidateSize();
     });
@@ -306,7 +306,8 @@ export function SiteMap({
     if(expanded)return ()=>{group.remove()};
     const people = new Map<string, any>(clients.map((c) => [c.id, c]));
     function linked(item) {
-      return [...new Set([item.client, ...(item.referenceClients || [])])]
+      const confirmed=sites.filter(s=>item.sites?.includes(s.id)).flatMap(s=>Object.keys(s.interests||{}))
+      return [...new Set([item.client, ...(confirmed.length?confirmed:item.referenceClients || [])])]
         .map((id) => people.get(id))
         .filter(Boolean);
     }
@@ -371,11 +372,11 @@ export function SiteMap({
       const panel = document.createElement("div");
       panel.className = "photoPlaces";
       const title = document.createElement("b");
-      title.textContent = "Approximate listing location";
+      title.textContent = r.geo?.display?.verified ? "Verified location" : r.geo?.display?.source === "User-confirmed pin" ? "User-confirmed pin · unverified" : "Approximate listing location";
       panel.append(title);
       const coords = document.createElement("div");
       coords.textContent =
-        r.lat.toFixed(6) + "° N · " + r.lon.toFixed(6) + "° E";
+        r.lat.toFixed(6) + "° · " + r.lon.toFixed(6) + "°";
       panel.append(coords);
       const list = document.createElement("div");
       list.className = "placeList";
@@ -423,7 +424,7 @@ export function SiteMap({
     return () => {
       group.remove();
     };
-  }, [view, photos, focus, clients,expanded]);
+  }, [view, photos, focus, clients,sites,expanded]);
   useEffect(() => {
     const ids = new Set(highlighted.split(","));
     el.current.querySelectorAll(".refPoint").forEach((pin) => {
@@ -470,8 +471,8 @@ export function SiteMap({
               else fit([sites.find((s) => s.id === e.target.value)]);
             }}
           >
-            <option value="">SMV · 4th Block</option>
-            <option value="all">All Bengaluru sites</option>
+            <option value="">Parcel overview</option>
+            <option value="all">All sites</option>
             <option value="photos">
               {compact ? "Approx. pins" : "Photo locations"} · {listings.length}{compact ? "" : " estimates"}
             </option>

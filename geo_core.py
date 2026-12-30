@@ -1,10 +1,9 @@
 """WGS84 interchange. Only Leaflet and legacy rings use [lat, lon]."""
 import math
 import re
-from functools import lru_cache
 from numbers import Real
 from pyproj import Geod
-from shapely.geometry import Point, shape, mapping
+from shapely.geometry import Point, shape
 from shapely.geometry.polygon import orient
 from shapely.validation import explain_validity
 
@@ -164,6 +163,7 @@ def combine(checked,body,sites):
     fix=capture or device
     suggested=[]
     if fix:
+        if device and device!=fix and (device.get('accuracyM') or 0)>50:evidence['issues'].append('Low device GPS accuracy')
         if (fix.get('accuracyM') or 0)>50:evidence['issues'].append('Low GPS accuracy')
         anchors=[valid(s) for s in sites if valid(s)]
         if anchors and min(distance(fix,a) for a in anchors)>50000:evidence['issues'].append('Outside the project region')

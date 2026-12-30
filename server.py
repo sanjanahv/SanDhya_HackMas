@@ -282,11 +282,11 @@ def rank_photos(q,allowed=None,use_notes=True,all_scores=False,legacy=False):
   if area in q:
    def loc(name):
     return any(k in name.lower() for k in ['visvesvaraya','vishveswaraya','smv layout']) if area.startswith(('sir','smv')) else area in name.lower()
-   photos=[(m,v) for m,v in photos if loc(m['address']) or loc(sites[m['site']]['name'])]
+   photos=[(m,v) for m,v in photos if loc(m['address']) or any(loc(sites[k]['name']) for k in (m.get('sites') or [m['site']]))]
    q=q.replace(area,'')
  def keep(fn):
   nonlocal photos
-  photos=[(m,v) for m,v in photos if fn(m,sites[m['site']])]
+  photos=[(m,v) for m,v in photos if any(fn(m,sites[k]) for k in (m.get('sites') or [m['site']]))]
  if re.search(r'(?:latest|most recent|last) (?:meeting|visit)',q):
   past=[e for e in s['meetings'] if e.get('completed') or e['time']<=local_now().isoformat()]
   if not past:return []

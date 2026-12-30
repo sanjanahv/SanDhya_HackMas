@@ -1,6 +1,7 @@
 """Read projections and append-only, explicitly confirmed spatial revisions."""
 import datetime as dt
 import json
+import geo_evidence
 from functools import lru_cache
 from copy import deepcopy
 from pathlib import Path
@@ -65,13 +66,15 @@ def photo(m,site_ids):
     for k in m.get('suggestions',[]):
         if k in site_ids and k not in links:
             links[k]=dict(status='suggested',source='Point in outline only',verified=False,revision=0)
-    return dict(**ev,revision=0,listing=listing,display=display,links=links)
+    return dict(**ev,revision=0,listing=listing,display=deepcopy(display),links=links)
 
 
-def project_photos(db,photos,site_ids):
+def project_photos(db,photos,site_ids,attest=True):
+    records=geo_evidence.registry() if attest else {}
     saved=revisions(db,'photo')
     for m in photos:
         g=m['geo']=saved.get(m['id']) or photo(m,site_ids)
+        if records:geo_evidence.apply(records,'photo',m['id'],g)
         m['sites']=[k for k,l in g['links'].items() if l['status']=='confirmed' and k in site_ids]
         if m['sites']:m['site']=m['sites'][0]
         elif m.get('site') in site_ids:m['site']='Pending-'+m['id'][:7]
@@ -79,17 +82,19 @@ def project_photos(db,photos,site_ids):
         if m.get('ref'):m['date']=None
 
 
-def decorate(db,sites,photos):
+def decorate(db,sites,photos,attest=True):
+    records=geo_evidence.registry() if attest else {}
     saved=revisions(db,'site')
     for s in sites:
         g=s['geo']=measure_record(s,saved.get(s['id']) or parcel(s))
+        if records:geo_evidence.apply(records,'site',s['id'],g)
         if g.get('marker'):s.update(valid(g['marker']))
-    project_photos(db,photos,{s['id'] for s in sites})
+    project_photos(db,photos,{s['id'] for s in sites},attest)
 
 
-def read(db,sites):
+def read(db,sites,attest=True):
     photos=[json.loads(m) for m, in db.execute("SELECT json_remove(meta,'$.regions','$.features') FROM photos")]
-    decorate(db,sites,photos)
+    decorate(db,sites,photos,attest)
     return sites,photos
 
 
@@ -102,7 +107,7 @@ def history(db,kind,key):
 def review(db,sites,body,actor):
     kind,key,action=body['kind'],body['id'],body['action']
     if kind not in ('site','photo'):raise ValueError('Invalid review type')
-    sites,photos=read(db,sites)
+    sites,photos=read(db,sites,attest=False)
     subject=next((r for r in (sites if kind=='site' else photos) if r['id']==key),None)
     if not subject:raise HTTPException(404,'Record unavailable')
     previous=subject['geo']

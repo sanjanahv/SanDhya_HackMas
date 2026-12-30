@@ -30,7 +30,8 @@ export async function api(path: string, body?: any, signal?: AbortSignal) {
     );
   return res.json();
 }
-export const media = (m, s = "-sm.jpg") => base + "/api/media/" + m.id + s;
+export const media = (m, s = "-sm.jpg") =>
+  s === ".jpg" && m.geo ? base + "/api/geo/footer/" + m.id + "?v=" + m.geo.revision : base + "/api/media/" + m.id + s;
 export const date = (d = new Date()) =>
   [
     d.getFullYear(),
