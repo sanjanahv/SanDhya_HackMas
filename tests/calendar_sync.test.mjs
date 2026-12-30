@@ -1,0 +1,36 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { calendarId, calendarPayload, synchronizeEvent } from '../calendarSync.ts';
+
+const event = () => ({ id: 'test-visit', title: 'Review', site: 'BDA-084', client: 'fixture', time: '2027-01-03T12:00', end: '2027-01-03T13:30', notes: '' });
+test('stable valid remote ID and explicit duration', () => {
+  assert.match(calendarId(event()), /^[0-9a-v]{5,1024}$/);
+  assert.equal(calendarId(event()), calendarId(event()));
+  assert.equal(calendarPayload(event()).end.dateTime, '2027-01-03T13:30');
+  assert.equal(calendarPayload(event()).start.timeZone,'Asia/Kolkata');
+});
+test('unknown create response can be retried without a second remote ID', async () => {
+  const calls=[]; const statuses=[404,409,200]; const item=event();
+  await synchronizeEvent(item,false,'test-token',async (url,options) => {
+    calls.push([url,options]); const status=statuses.shift(); return {ok:status<300,status};
+  });
+  assert.deepEqual(calls.map(c=>c[1].method),['PATCH','POST','PATCH']);
+  assert.equal(JSON.parse(calls[1][1].body).id,calendarId(event()));
+  assert.equal(item.googleId,calendarId(event()));
+});
+test('remote failures stay failures and preserve original event', async () => {
+  const item=event();
+  await assert.rejects(synchronizeEvent(item,false,'test-token',async ()=>({ok:false,status:503})),/pending/);
+  assert.equal(item.googleId,undefined);
+});
+test('retry does not recreate a deleted known remote event', async () => {
+  let calls=0;
+  await assert.rejects(synchronizeEvent({...event(),googleId:'knownremote'},false,'test-token',async ()=>{calls++;return {ok:false,status:404};}));
+  assert.equal(calls,1);
+});
+test('all-day end is exclusive and deletion of absent event is idempotent', async () => {
+  const payload=calendarPayload({...event(),allDay:true,end:null,time:'2027-01-03T00:00'});
+  assert.deepEqual(payload.start,{date:'2027-01-03'});
+  assert.deepEqual(payload.end,{date:'2027-01-04'});
+  await synchronizeEvent(event(),true,'test-token',async ()=>({ok:false,status:410}));
+});

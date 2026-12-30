@@ -3,7 +3,7 @@ from pathlib import Path
 import threading, time, subprocess, urllib.request, os
 import uvicorn
 
-url='http://127.0.0.1:8767'
+url='http://127.0.0.1:8777'
 def browse():
     for _ in range(90):
         try:
@@ -23,6 +23,14 @@ def browse():
     print('Open '+url)
 
 if __name__=='__main__':
+    # Reopen the merged workspace if it is already running.
+    try:
+        with urllib.request.urlopen(url+'/api/state',timeout=2) as response:
+            import json
+            if json.load(response).get('assistantVersion')==5:
+                if not os.getenv('FLOW_NO_BROWSER'):browse()
+                raise SystemExit(0)
+    except OSError:pass
     if not os.getenv('FLOW_NO_BROWSER'):
         threading.Thread(target=browse,daemon=True).start()
-    uvicorn.run('server:app',host='127.0.0.1',port=8767)
+    uvicorn.run('server:app',host='127.0.0.1',port=8777)

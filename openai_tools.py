@@ -3,12 +3,17 @@ import base64, json, os, re, requests
 from pathlib import Path
 from PIL import Image
 import io
+import cloud_budget
 API='https://api.openai.com/v1/'
 def ready():
-    return bool(os.getenv('OPENAI_API_KEY','').strip())
+    return cloud_budget.configured()
 def post(path,**kwargs):
     if not ready():raise ValueError('Cloud disabled')
-    response=requests.post(API+path,headers={'Authorization':'Bearer '+os.environ['OPENAI_API_KEY']},timeout=(4,20),allow_redirects=False,**kwargs)
+    if not cloud_budget.gate.acquire(blocking=False):raise RuntimeError('Cloud service busy')
+    try:
+        cloud_budget.reserve()
+        response=requests.post(API+path,headers={'Authorization':'Bearer '+os.environ['OPENAI_API_KEY']},timeout=(3,12),allow_redirects=False,**kwargs)
+    finally:cloud_budget.gate.release()
     response.raise_for_status()
     return response
 

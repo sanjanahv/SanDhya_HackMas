@@ -1,10 +1,19 @@
+import { synchronizeEvent } from "./calendarSync";
 import { normalizeEvents } from "./calendarRead";
 export const base = import.meta.env.VITE_BACKEND || "";
 export async function api(path: string, body?: any) {
+  if (path === 'change' && body?.row) {
+    const { phase, choosing, stage, ...row } = body.row;
+    if (body.kind === 'meetings') {
+      for (const key of ['completed','outcome','googleId','external','origin','link','updated','demo','syncStatus']) delete row[key];
+    }
+    body = { ...body, row };
+  }
   const res = await fetch(
     base + "/api/" + path,
     body
       ? {
+          signal: AbortSignal.timeout(30000),
           method: "POST",
           ...(body instanceof FormData
             ? { body }
@@ -13,7 +22,7 @@ export async function api(path: string, body?: any) {
                 body: JSON.stringify(body),
               }),
         }
-      : {},
+      : { signal: AbortSignal.timeout(30000) },
   );
   if (!res.ok)
     throw Error(
@@ -70,34 +79,8 @@ export async function connect(client_id) {
   });
 }
 export async function sync(e, remove) {
-  if (!token || expires <= Date.now())
-    throw Error("Reconnect Google Calendar first");
-  const url =
-    "https://www.googleapis.com/calendar/v3/calendars/primary/events" +
-    (e.googleId ? "/" + encodeURIComponent(e.googleId) : "");
-  const res = await fetch(url, {
-    method: remove ? "DELETE" : e.googleId ? "PATCH" : "POST",
-    headers: {
-      Authorization: "Bearer " + token,
-      "Content-Type": "application/json",
-    },
-    body: remove
-      ? undefined
-      : JSON.stringify({
-          summary: e.title + " · " + e.site,
-          description: e.notes,
-          extendedProperties: {
-            private: { flowClient: e.client, flowSite: e.site },
-          },
-          start: { dateTime: new Date(e.time).toISOString() },
-          end: {
-            dateTime: new Date(+new Date(e.time) + 3600000).toISOString(),
-          },
-        }),
-  });
-  if (!res.ok)
-    throw Error("Google Calendar update failed. Reconnect and try again.");
-  if (!remove) e.googleId = (await res.json()).id;
+  if (!token || expires <= Date.now()) throw Error("Reconnect Google Calendar first");
+  await synchronizeEvent(e, remove, token);
 }
 export async function googleWindow(data) {
   if (!token || expires <= Date.now()) throw Error("Reconnect Google Calendar");
@@ -115,7 +98,7 @@ export async function googleWindow(data) {
       orderBy: "startTime",
       maxResults: "1000",
       fields:
-        "nextPageToken,items(id,status,start,summary,attendees(email,displayName),extendedProperties,htmlLink,updated)",
+        "nextPageToken,items(id,status,start,end,summary,attendees(email,displayName),extendedProperties,htmlLink,updated)",
     });
     if (page) params.set("pageToken", page);
     const res = await fetch(

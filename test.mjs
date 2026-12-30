@@ -7,7 +7,7 @@ const tmp = process.cwd() + "/tmp/smoke-" + Date.now();
 fs.mkdirSync(tmp);
 fs.copyFileSync("storage/flow.db", tmp + "/flow.db");
 for (let f of fs.readdirSync("storage"))
-  if (f !== "flow.db") fs.copyFileSync("storage/" + f, tmp + "/" + f);
+  if (!f.startsWith("flow.db") && fs.statSync("storage/" + f).isFile()) fs.copyFileSync("storage/" + f, tmp + "/" + f);
 const server = spawn(
   ".venv/Scripts/python.exe",
   ["-m", "uvicorn", "server:app", "--port", "8789", "--log-level", "warning"],
@@ -33,6 +33,8 @@ try {
     geolocation: { latitude: 12.9788, longitude: 77.5114, accuracy: 3 },
   });
   let p = b.pages()[0];
+  // The merged build requires an explicit opt-in for spoken answers.
+  await p.addInitScript(()=>localStorage.readAnswers="on");
   p.setDefaultTimeout(9000);
   const errors = [];
   p.on("pageerror", (e) => {
@@ -113,19 +115,19 @@ try {
     ),
   );
   await p.locator("article").screenshot({ path: "tmp/status.png" });
-  await title("Close");
+  await title("Close"); await p.locator("article").waitFor({state:"hidden"});
   await question("when is my next meeting with Karthik Iyer");
   await p.locator("article .dateTile").first().waitFor();
   await p.locator("article").screenshot({ path: "tmp/meeting.png" });
   assert.equal(await p.locator("article img").count(), 0);
-  await title("Close");
+  await title("Close"); await p.locator("article").waitFor({state:"hidden"});
   await question("what is the status of Nisha Menon");
   assert.match(await p.locator(".answerBox").innerText(), /Nisha Menon/);
-  await title("Close");
+  await title("Close"); await p.locator("article").waitFor({state:"hidden"});
   await p.locator(".left .filter input").fill("Karthik");
   await p.locator(".left .client").first().click();
   await p.locator(".profileLine").getByText("Confirmed").waitFor();
-  await title("Close");
+  await title("Close"); await p.locator("article").waitFor({state:"hidden"});
   await p.locator(".left .filter input").fill("");
   await title("Clear");
   console.log(
@@ -140,7 +142,7 @@ try {
   await p.reload();
   await click("Aditi Rao");
   await p.getByText("Confirmed").first().waitFor();
-  await title("Close");
+  await title("Close"); await p.locator("article").waitFor({state:"hidden"});
   await title("Schedule meeting");
   await p.locator("article select").first().selectOption("1");
   await p.locator("article input").first().fill("Smoke meeting");
@@ -184,7 +186,7 @@ try {
     .evaluateAll((list) => list.map((i) => i.src));
   await p.getByText(/lower-ranked photos/).click();
   assert.equal(await p.locator(".result").count(), 100);
-  await title("Close");
+  await title("Close"); await p.locator("article").waitFor({state:"hidden"});
   await p.evaluate(() => {
     window.SpeechRecognition = class {
       start() {
@@ -203,11 +205,11 @@ try {
       .evaluateAll((list) => list.map((i) => i.src)),
     expected,
   );
-  await title("Close");
+  await title("Close"); await p.locator("article").waitFor({state:"hidden"});
   await title("Clear");
   await click("View all");
   await p.locator("article .grid button").first().click();
-  await title("Close");
+  await title("Close"); await p.locator("article").waitFor({state:"hidden"});
   await title("Add photograph");
   await p.waitForFunction(
     () => document.querySelector("video")?.videoWidth > 0,
@@ -248,7 +250,7 @@ try {
   await p.screenshot({ path: "tmp/mobile.png" });
   await click("Clients");
   await click("Aditi Rao");
-  await title("Close");
+  await title("Close"); await p.locator("article").waitFor({state:"hidden"});
   await p.locator("nav button").last().click();
   assert.equal(await p.locator(".days").isVisible(), true);
   assert.equal(errors.length, 0);

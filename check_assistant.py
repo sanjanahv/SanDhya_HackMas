@@ -1,7 +1,8 @@
 import json,datetime as dt,os,shutil,tempfile
 from pathlib import Path
+from test_support import baseline
 root=Path(tempfile.mkdtemp(dir='tmp'))
-shutil.copyfile('storage/flow.db',root/'flow.db')
+shutil.copyfile(baseline(),root/'flow.db')
 os.environ['FLOW_DATA']=str(root)
 import server
 def ask(q,**args):

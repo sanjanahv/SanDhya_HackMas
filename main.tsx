@@ -7,6 +7,7 @@ import {
 import { checkAnswer } from "./checkAnswer";
 import { Waveform } from "./Waveform";
 import React, { useEffect, useState } from "react";
+import { useModalFocus } from './useModalFocus';
 import { createRoot } from "react-dom/client";
 import {
   Layers3,
@@ -94,6 +95,7 @@ function App() {
     [marked, mark] = useState(true),
     [saving, savingNow] = useState(false);
   const searchSequence = React.useRef(0);
+  useModalFocus(modal, close);
   const dismissal = React.useRef<number>(undefined);
   const [closing, setClosing] = useState(false);
   function open(m, r: any = {}) {
@@ -176,7 +178,7 @@ function App() {
     localStorage.flow = email;
     login(email);
   };
-  if (!user)
+  if (!user && d.deploymentMode !== 'production')
     return (
       <main className="login">
         <div
@@ -238,7 +240,7 @@ function App() {
           >
             Explore demo account
           </button>
-          <small>{msg || "Demo login · demo@flowfiles.local / demo"}</small>
+          <small>{msg || "Local demo workspace · fictional records · no account authentication"}</small>
         </form>
       </main>
     );
@@ -615,12 +617,22 @@ function App() {
         return;
       savingNow(true);
       try {
-        if (kind === "meetings" && (item.googleId || (linked && !del)))
-          await sync(item, del);
+        const synchronize = kind === "meetings" && !!(item.googleId || linked);
         if (complete) {
-          data(await api("change", { kind, row: item, complete, reassign }));
+          data(await api("change", { kind, row: item, complete, reassign, sync: synchronize }));
           fly({ ...site(item.site) });
-        } else await save(kind, item, del);
+        } else data(await api("change", { kind, row: item, delete: del, sync: synchronize }));
+        if (synchronize) {
+          try {
+            for (const operation of await api('calendar-sync')) {
+              await sync(operation.row, operation.remove);
+              data(await api('calendar-sync', { id: operation.id, googleId: operation.row.googleId || '' }));
+            }
+          } catch {
+            note('Saved locally. Calendar sync is pending; reconnect to retry.');
+            return;
+          }
+        }
         if (kind === "meetings") choose(item.time.slice(0, 10));
         close();
       } catch (e) {
@@ -690,6 +702,10 @@ function App() {
                   Date and time
                   <input required type="datetime-local" {...bind("time")} />
                 </label>
+                {kind === 'meetings' && <label>
+                  End time (optional; defaults to one hour)
+                  <input type="datetime-local" {...bind('end')} />
+                </label>}
               </>
             )}
             {kind === "sites" && (
@@ -844,7 +860,7 @@ function App() {
     );
   }
   const matches = results
-    ?.map((r) => ({ ...photos.find((m) => m.id === r.id), score: r.score }))
+    ?.map((r) => ({ ...photos.find((m) => m.id === r.id), ...r }))
     .filter((m) => m.id);
   const groupFor = (c) =>
     c.stage === "Confirmed"
@@ -1138,10 +1154,11 @@ function App() {
                       <small>
                         {m.score == null
                           ? "Record match"
-                          : (m.score < 0.26 ? "Uncertain" : "Possible match") +
-                            " · " +
+                          : "Nearest image · ranking score " +
                             m.score.toFixed(3)}
                       </small>
+                      {m.evidence && <small>{m.evidence.manualNotes ? 'Image ranking + manual landmark notes' : 'Image ranking'} · visual details unverified</small>}
+                      {m.demoReference && <small>Fictional demo client interest · parcel link unverified</small>}
                     </div>
                   </button>
                   <p>
@@ -1182,15 +1199,15 @@ function App() {
       case "Profile":
         return (
           <>
-            <h2>Avni Kumar</h2>
-            <p>{user} · Demo workspace</p>
+            <h2>{d.deploymentMode === 'production' ? 'Workspace profile' : 'Avni Kumar'}</h2>
+            <p>{user} · {d.deploymentMode === 'production' ? 'Authorized workspace' : 'Demo workspace'}</p>
             <p>
               BDA auction outlines · December 2026. Client links and statuses
               are for demonstration. Plot photos are separate listing
               references.
             </p>
             <AssistantSettings d={d} data={data} note={note} />
-            <button
+            {d.deploymentMode === 'production' ? <p>Access and sign-out are managed through your organization’s identity provider.</p> : <button
               className="outline"
               onClick={() => {
                 resetOptions();
@@ -1200,7 +1217,7 @@ function App() {
             >
               <LogOut />
               Log out
-            </button>
+            </button>}
           </>
         );
       case "Calendar connection":
@@ -1219,6 +1236,10 @@ function App() {
                 onClick={async () => {
                   try {
                     await connect(d.google);
+                    for (const operation of await api('calendar-sync')) {
+                      await sync(operation.row, operation.remove);
+                      data(await api('calendar-sync', { id: operation.id, googleId: operation.row.googleId || '' }));
+                    }
                     link(true);
                     close();
                   } catch (e) {
@@ -1505,7 +1526,7 @@ function App() {
           }}
           onMouseDown={(e) => e.target === e.currentTarget && close()}
         >
-          <article key={modal} role="dialog" aria-label={modal}>
+          <article key={modal} role="dialog" aria-modal="true" tabIndex={-1} aria-label={modal}>
             <div className="row title">
               <h2>{modal}</h2>
               <button title="Close" onClick={close}>
@@ -1526,7 +1547,7 @@ function App() {
         </div>
       )}
       {(pending || msg) && (
-        <button className="toast" onClick={() => note("")}>
+          <button className="toast" role="status" aria-live="polite" onClick={() => note("")}>
           {pending || msg} <X />
         </button>
       )}

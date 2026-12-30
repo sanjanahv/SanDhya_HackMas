@@ -118,15 +118,15 @@ export function AssistantSettings({ d, data, note }) {
         <summary>Assistant settings</summary>
         {!d.cloudReady ? (
           <p>
-            Local mode. Set OPENAI_API_KEY in the server .env file and restart
-            to enable cloud options.
+             Local mode. Cloud options require server configuration and an explicit daily request budget.
           </p>
         ) : (
           <>
             <p>
-              Optional for this tab. Enabled features send the listed data to
+               {d.cloudStatus}. Optional for this tab. Enabled features send the listed data to
               OpenAI and may incur API charges. Only share data you have
               permission to use.
+               Provider retention policies still apply. A request cap limits attempts, not exact currency spend.
             </p>
             {Object.entries({
               language: "Question routing · question text",

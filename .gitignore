@@ -15,3 +15,16 @@ dist/
 .env.*
 !.env.example
 *.pyc
+
+# Local previews, archives, databases and signing credentials
+/renders/
+*.zip
+*.db
+*.db-*
+*.sqlite*
+*.pem
+*.key
+*.jks
+*.keystore
+credentials*.json
+token.json

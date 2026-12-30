@@ -9,14 +9,24 @@ tok.enable_padding(pad_id=0,pad_token="[PAD]")
 opts=ort.SessionOptions()
 opts.intra_op_num_threads=2
 opts.enable_cpu_mem_arena=False
-net=ort.InferenceSession(str(base/"model_quantized.onnx"),opts,providers=['CPUExecutionProvider'])
+net=None
+import threading
+guard=threading.RLock()
 def encode(texts):
- data=tok.encode_batch(texts)
- x=np.asarray([v.ids for v in data],dtype=np.int64)
- mask=np.asarray([v.attention_mask for v in data],dtype=np.int64)
- h=net.run(None,dict(input_ids=x,attention_mask=mask,token_type_ids=np.zeros_like(mask)))[0]
- vec=(h*mask[:,:,None]).sum(axis=1)
- return vec/np.linalg.norm(vec,axis=1,keepdims=True)
+  global net
+  with guard:
+   if net is None:
+    from model_assets import verify_file
+    net=ort.InferenceSession(verify_file('language/model_quantized.onnx'),opts,providers=['CPUExecutionProvider'])
+   vectors=[]
+   for text in texts:
+    data=tok.encode_batch([text])
+    x=np.asarray([v.ids for v in data],dtype=np.int64)
+    mask=np.asarray([v.attention_mask for v in data],dtype=np.int64)
+    h=net.run(None,dict(input_ids=x,attention_mask=mask,token_type_ids=np.zeros_like(mask)))[0]
+    vec=(h*mask[:,:,None]).sum(axis=1)
+    vectors.append((vec/np.linalg.norm(vec,axis=1,keepdims=True))[0])
+   return np.asarray(vectors)
 def train():
  corpus={
  'status':"what is the status of NAME's plot|is NAME interested|who is confirmed|which plots did NAME reject|client status for NAME|has NAME made a decision|what happened with NAME's property|is this one sold|which clients are still deciding|has NAME agreed to go ahead|how many plots are available|is NAME's land still reserved|what stage is NAME at|what's happening with NAME|who bought this property|where do we stand with NAME|did NAME drop out|how many buyers said no",

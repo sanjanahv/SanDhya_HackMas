@@ -1,0 +1,49 @@
+// Pure calendar transport: injectable fetch keeps retry tests entirely offline.
+export function calendarId(event: any): string {
+  return event.googleId || 'ff' + Array.from(new TextEncoder().encode(event.id))
+    .map(byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function addMinutes(value: string, minutes: number): string {
+  if (/[zZ]|[+-]\d\d:\d\d$/.test(value)) return new Date(Date.parse(value) + minutes * 60000).toISOString();
+  const parts = value.match(/^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)/);
+  if (!parts) throw Error('Invalid meeting time');
+  return new Date(Date.UTC(+parts[1], +parts[2]-1, +parts[3], +parts[4], +parts[5]+minutes))
+    .toISOString().slice(0,19);
+}
+
+export function calendarPayload(event: any): any {
+  const zone = event.timezone || 'Asia/Kolkata';
+  const dates = event.allDay ? {
+    start: { date: event.time.slice(0,10) },
+    end: { date: event.end?.slice(0,10) || new Date(Date.parse(event.time.slice(0,10)+'T00:00:00Z') + 86400000).toISOString().slice(0,10) },
+  } : {
+    start: { dateTime: event.time, timeZone: zone },
+    end: { dateTime: event.end || addMinutes(event.time,60), timeZone: zone },
+  };
+  return { summary: event.title + ' · ' + event.site, description: event.notes,
+    extendedProperties: { private: { flowClient: event.client, flowSite: event.site } }, ...dates };
+}
+
+export async function synchronizeEvent(event: any, remove: boolean, token: string, transport: typeof fetch = fetch) {
+  const id = calendarId(event);
+  const base = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
+  const headers = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' };
+  const payload = calendarPayload(event);
+  const update = () => transport(base+'/'+encodeURIComponent(id), {
+    method: 'PATCH', headers, signal: AbortSignal.timeout(15000), body: JSON.stringify(payload),
+  });
+  const response = remove ? await transport(base+'/'+encodeURIComponent(id), {
+    method: 'DELETE', headers, signal: AbortSignal.timeout(15000),
+  }) : await update();
+  if (remove && (response.ok || [404,410].includes(response.status))) return;
+  if (!remove && response.status===404 && !event.googleId) {
+    const created = await transport(base, { method: 'POST', headers, signal: AbortSignal.timeout(15000),
+      body: JSON.stringify({id,...payload}) });
+    if (!created.ok && (created.status!==409 || !(await update()).ok))
+      throw Error('Calendar sync is pending. Reconnect and retry.');
+  } else if (!response.ok) {
+    throw Error('Calendar sync is pending. Local changes are saved.');
+  }
+  if (!remove) event.googleId=id;
+}

@@ -220,7 +220,7 @@ export function PhotoDock({ items, filtered, open, previewPhoto }) {
       <div className="row">
         <b>
           <Images />
-          {filtered ? "Search matches" : "Plot photos"}
+          {filtered ? "Nearest images" : "Plot photos"}
           <sup>{items.length}</sup>
         </b>
         <div className="dockActions">

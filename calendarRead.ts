@@ -33,6 +33,7 @@ export function normalizeEvents(events, clients, meetings) {
         props.flowClient ||
         (matched.length === 1 ? matched[0].id : "");
       const start = e.start.dateTime ? new Date(e.start.dateTime) : null;
+      const end = e.end?.dateTime ? new Date(e.end.dateTime) : null;
       return {
         id: saved?.id || "google-" + e.id,
         googleId: e.id,
@@ -46,6 +47,8 @@ export function normalizeEvents(events, clients, meetings) {
           ? date(start) + "T" + start.toTimeString().slice(0, 5)
           : e.start.date + "T00:00",
         allDay: !start,
+        end: end ? date(end) + 'T' + end.toTimeString().slice(0,5) : e.end?.date || null,
+        timezone: e.start.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone,
         completed: saved?.completed,
         outcome: saved?.outcome,
         link: e.htmlLink,

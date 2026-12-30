@@ -3,6 +3,7 @@ import datetime as dt, re, difflib, calendar, unicodedata
 from collections import Counter
 from language import predict
 from sales import history_answer
+from app_clock import local_now
 
 def clean(s):
  return ' '.join(re.findall(r'[^\W_]+',unicodedata.normalize('NFKC',str(s)).casefold().replace('’',"'").replace("'s"," ")))
@@ -89,8 +90,11 @@ def spoken_ids(q):
 
 def answer(raw,s,rank,ctx):
  q=spoken_ids(clean(raw))
+ from query_plan import constrained
+ scoped=constrained(q,s,answer,rank,ctx)
+ if scoped is not None:return scoped
  people=s['clients'];who={c['id']:c for c in people}
- sites=s['sites'];photos=s['photos']; now=dt.datetime.now();today=now.date()
+ sites=s['sites'];photos=s['photos']; now=local_now();today=now.date()
  def has(pattern):return bool(re.search(r'\b(?:'+pattern+r')\b',q))
  def reply(text,kind='records',**extra):
   return dict(text=text,kind=kind,**extra)
@@ -215,7 +219,7 @@ def answer(raw,s,rank,ctx):
   if ranked and ranked[0]['score'] is not None:
    result=[r for r in ranked[:12] if r['score']>=ranked[0]['score']-.045]
   if not result:return reply("No photos match those filters. Unverified listing photos have no parcel sale status.",clients=focus)
-  text=f"{len(result)} possible matches. Ranked by visual similarity and available landmark notes. Verify the match."
+  text=f"{len(result)} nearest images to inspect. No confident match has been established. Ranking uses image similarity and available landmark notes; relationships and absence of objects are unverified."
   if has('who|whose|which client'):
    m=next(m for m in photos if m['id']==result[0]['id'])
    focus=[k for k in [m.get('client'),*m.get('referenceClients',[])] if k in who] or list(next((t['interests'] for t in sites if t['id']==m['site']),{}))

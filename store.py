@@ -1,10 +1,10 @@
 import sqlite3,json,hashlib,datetime as dt,io,os,threading
 from pathlib import Path
 from PIL import Image,ImageOps,ImageDraw,ImageFont
-import vision
 root=Path(os.getenv('FLOW_DATA','storage'))
-root.mkdir(exist_ok=True)
-db=sqlite3.connect(root/'flow.db',check_same_thread=False)
+root.mkdir(parents=True,exist_ok=True)
+database=':memory:' if os.getenv('FLOW_TEST_MEMORY')=='1' and os.getenv('FLOW_MODE','demo')=='demo' else root/'flow.db'
+db=sqlite3.connect(database,check_same_thread=False)
 lock=threading.RLock()
 def seed():
  names=['Aditi Rao','Karthik Iyer','Meera Nair','Rohan Patel','Sneha Kumar','Arjun Shetty','Priya Reddy','Vikram Shah']
@@ -19,14 +19,36 @@ def seed():
  return dict(clients=clients,sites=sites,meetings=meetings)
 db.execute('create table if not exists state(id integer primary key,content text)')
 db.execute('create table if not exists photos(id text primary key,meta text,vec text)')
-db.execute('insert or ignore into state values(1,?)',(json.dumps(seed()),))
+fresh=db.execute('select 1 from state').fetchone() is None
+if fresh:
+ if os.getenv('FLOW_MODE','demo')=='production':
+  initial=dict(clients=[],sites=[],meetings=[],calendarChanges=[],crmVersion=1)
+ else:
+  initial=seed()
+  from relationships import migrate_links
+  migrate_links(initial)
+ db.execute('insert into state values(1,?)',(json.dumps(initial),))
 db.commit()
 import ledger
 ledger.install(db)
 def state():
- with lock:return json.loads(db.execute('select content from state').fetchone()[0])
+ with lock:
+  s=json.loads(db.execute('select content from state').fetchone()[0])
+  s.setdefault('calendarChanges',[])
+  for site in s['sites']:
+   if 'interests' not in site:
+    site['interests']={site['client']:('Confirmed' if site['status']=='Sold' else 'Continue meeting')} if site.get('client') else {}
+  return s
 def save(s):
- with lock,db:db.execute('update state set content=?',(json.dumps(s),))
+ with lock,db:
+  prior=state()
+  for group in ('clients','sites','meetings'):
+   before={r['id']:r for r in prior[group]}
+   for row in s[group]:
+    old=before.get(row['id'])
+    comparable=lambda r:{k:v for k,v in r.items() if k!='revision'}
+    if old and comparable(old)!=comparable(row):row['revision']=old.get('revision',0)+1
+  db.execute('update state set content=?',(json.dumps(s),))
 def rows():
  with lock:return [(json.loads(m),json.loads(v)) for m,v in db.execute('select meta,vec from photos order by rowid desc')]
 def migrate():
@@ -40,13 +62,8 @@ def migrate():
  for e in s['meetings']:e['site']=remap.get(e['site'],e['site'])
  s['sites']=fresh
  save(s)
-migrate()
 from relationships import migrate_links,ensure_link,demo_photos
-with lock,db:
- current=state()
- if migrate_links(current):
-  demo_photos(db,current)
-  db.execute('update state set content=?',(json.dumps(current),))
+# Existing databases are never populated with demo records at import time.
 def inside(p,x,y):
  c=False
  for (a,b),(d,e) in zip(p,p[1:]+p[:1]):
@@ -81,14 +98,20 @@ def stamp(im,m):
  bar.text((w*.025,h-w*.053),coords+"   |   "+(m.get('date') or 'Capture time unknown')+'   |   '+m['origin'],font=font(.018),fill='white')
  return im
 def process(raw,m):
+ import vision
  id=m['id']
  with lock:
   if db.execute('select 1 from photos where id=?',(id,)).fetchone():return False
  im=ImageOps.exif_transpose(Image.open(io.BytesIO(raw))).convert('RGB')
  im.thumbnail((2000,2000))
- vec,m['objects']=vision.index(im)
+ vec,m['objects'],m['detections']=vision.index_details(im)
+ m['indexVersion']=vision.INDEX_VERSION
+ m['locationProvenance']=m.get('origin','Unverified')
  m['regions']=vision.regions(im)
- (root/id).write_bytes(raw)
+ original=root/id
+ temporary=root/(id+'.part')
+ temporary.write_bytes(raw)
+ temporary.replace(original)
  stamp(im.copy(),m).save(root/(id+'.jpg'),quality=92)
  im.thumbnail((550,420))
  im.save(root/(id+'-sm.jpg'),quality=86)

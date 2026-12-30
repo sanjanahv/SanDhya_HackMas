@@ -41,6 +41,13 @@ export function SiteMap({
     [bearing, rotate] = useState(0),
     [coords, set] = useState(""),
     [offline, error] = useState(false);
+  const [compact, setCompact] = useState(() => matchMedia("(max-width: 600px)").matches);
+  useEffect(() => {
+    const screen = matchMedia("(max-width: 600px)");
+    const resize = () => setCompact(screen.matches);
+    screen.addEventListener("change", resize);
+    return () => screen.removeEventListener("change", resize);
+  }, []);
   const [view, setView] = useState(photos.some((m) => m.ref) ? "photos" : "");
   const listings = photos
     .filter((m) => m.ref && Number.isFinite(m.lat) && Number.isFinite(m.lon))
@@ -458,7 +465,7 @@ export function SiteMap({
             <option value="">SMV · 4th Block</option>
             <option value="all">All Bengaluru sites</option>
             <option value="photos">
-              Photo locations · {listings.length} estimates
+              {compact ? "Approx. pins" : "Photo locations"} · {listings.length}{compact ? "" : " estimates"}
             </option>
             <optgroup label="Approximate photo locations">
               {listings.map((r) => (
@@ -487,15 +494,15 @@ export function SiteMap({
       <div className="legend">
         <span>
           <i style={{ background: pinColors.confirmed }} />
-          Confirmed
+          {gallery ? 'Confirmed' : 'Sold'}
         </span>
         <span title="Continue meeting, enquiry or new">
           <i style={{ background: pinColors.pending }} />
-          In progress
+          {gallery ? 'In progress' : 'Reserved'}
         </span>
         <span title="Rejected, closed or unassigned">
           <i style={{ background: pinColors.inactive }} />
-          Inactive
+          {gallery ? 'Inactive' : 'Available'}
         </span>
       </div>
       <div className="controls">

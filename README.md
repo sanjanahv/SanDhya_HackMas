@@ -1,5 +1,18 @@
 # FlowFiles Real Estate
 
+## Audit hardening work
+
+The canonical development copy is `D:/FlowFiles-Merged`. See
+[implementation status](docs/IMPLEMENTATION_STATUS.md),
+[operations and recovery](docs/OPERATIONS.md), and
+[independent evaluation protocol](docs/EVALUATION.md).
+
+Run `python -m unittest discover -s tests -v`, `npm run typecheck` and
+`npm run build` before sharing changes. Visual search returns nearest images
+for inspection, with no calibrated confident-match claim. Cloud calls require
+an explicit daily request cap. Demo login is a local workspace identity;
+production API access requires configured OIDC authentication.
+
 ## Repository setup
 
 The application source lives directly in this repository root. React, TypeScript, Python and Android files retain their original relative paths.
@@ -8,7 +21,7 @@ Review archives in `FlowFiles-Review/`, ONNX weights in `models/`, and private l
 
 ## Run the installed Windows demo
 
-Double-click **Start FlowFiles.cmd** in the repository root. Keep the terminal open. It runs the local API and built React client on http://127.0.0.1:8767 and opens a separate Chrome or Edge profile under the project tmp folder. If the window does not appear, open that URL. Press Ctrl+C in the terminal to stop. Set FLOW_NO_BROWSER=1 before starting to skip browser launch.
+Double-click **Start FlowFiles.cmd** in the repository root. Keep the terminal open. It runs the local API and built React client on http://127.0.0.1:8777 and opens a separate Chrome or Edge profile under the project tmp folder. If the window does not appear, open that URL. Press Ctrl+C in the terminal to stop. Set FLOW_NO_BROWSER=1 before starting to skip browser launch.
 
 Choose **Explore demo account** or use demo@flowfiles.local and password demo. The avatar menu signs out. The browser remembers the demo session. This is a UI demonstration only. There is no backend authentication or authorization. Keep it on loopback, use fictional records and do not expose this server publicly.
 
@@ -90,7 +103,7 @@ Copy .env.example to .env. Blank values enable local demo operation. Restart aft
 
 - Map layers use Esri World Imagery with World Transportation and OpenStreetMap streets with visible attribution. Internet is required for tiles. Review [Esri licensing](https://www.esri.com/en-us/legal/terms/full-master-agreement) and [OSM tile policy](https://operations.osmfoundation.org/policies/tiles/) before deployment. Use an authorized production basemap account and required attribution. No Google Maps key is needed for this build.
 - Set GEOCODING_KEY to a restricted server key with the Google Geocoding API enabled for reverse geocoding. This sends the submitted coordinates to Google. Without a key, a rough demo locality is offered near Nagarbhavi. Confirm or enter the locality manually elsewhere.
-- Enable Google Calendar API in a Google Cloud project, configure OAuth consent and test users, and create a Web client. Register the exact JavaScript origin http://127.0.0.1:8767 and put its public client ID in GOOGLE_CLIENT_ID. Use Connect Google Calendar. OAuth requests calendar.events permission and keeps the short-lived access token in memory. Connected creates, edits and deletes write to the primary calendar. When connected, the assistant also calls the primary calendar events list for one year either side of today. It matches by stored Google ID, private FlowFiles client ID, full name in the title or attendee details. It merges current results with local meetings for that query without persisting imported event data. Google-only events are read-only here. Open them in Google to make changes. Calendar updates include recently modified events in that window plus local activity. Remote deletion history is not imported. Reconnect after reload or expiry. No client secret is needed. Test with a separate calendar account.
+- Enable Google Calendar API in a Google Cloud project, configure OAuth consent and test users, and create a Web client. Register the exact JavaScript origin http://127.0.0.1:8777 and put its public client ID in GOOGLE_CLIENT_ID. Use Connect Google Calendar. OAuth requests calendar.events permission and keeps the short-lived access token in memory. Connected creates, edits and deletes write to the primary calendar. When connected, the assistant also calls the primary calendar events list for one year either side of today. It matches by stored Google ID, private FlowFiles client ID, full name in the title or attendee details. It merges current results with local meetings for that query without persisting imported event data. Google-only events are read-only here. Open them in Google to make changes. Calendar updates include recently modified events in that window plus local activity. Remote deletion history is not imported. Reconnect after reload or expiry. No client secret is needed. Test with a separate calendar account.
 - Device APIs require localhost or HTTPS and browser permissions. Speech support varies. A native Android OAuth flow, secure authenticated backend and permission review are required before distribution.
 
 ## Android

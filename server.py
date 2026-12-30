@@ -8,24 +8,43 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from relationships import decide,stage
 import re,requests,concurrent.futures,uuid,numpy as np
+import vision
 app=FastAPI()
+from security import AccessMiddleware
+app.add_middleware(AccessMiddleware)
 app.add_middleware(CORSMiddleware,allow_origins=['https://localhost','capacitor://localhost'],allow_methods=['GET','POST'],allow_headers=['Content-Type'])
-pool=concurrent.futures.ThreadPoolExecutor(1)
-tasks={}
+import jobs
+pool,tasks=jobs.pool,jobs.tasks
+with lock,db:
+ db.execute('CREATE TABLE IF NOT EXISTS calendar_sync(id TEXT PRIMARY KEY, payload TEXT, status TEXT, created TEXT)')
+@app.on_event('startup')
+def recover_uploads():jobs.recover()
 @app.get('/api/state')
 def get():
  s=state()
+ for group in ('clients','sites','meetings'):
+  for row in s[group]:row.setdefault('revision',0)
  for c in s['clients']:c['stage']=stage(s,c['id'])
  with lock:
   metadata=[json.loads(x) for x, in db.execute("select json_remove(meta,'$.regions') from photos order by rowid desc")]
- with lock:s.update(projects=ledger.records(db),assistantVersion=4,cloudReady=openai_tools.ready())
+ with lock:s.update(projects=ledger.records(db),assistantVersion=5,cloudReady=openai_tools.ready(),cloudStatus='Configured; live service not verified' if openai_tools.ready() else 'Not configured',deploymentMode=os.getenv('FLOW_MODE','demo'))
  return dict(**s,photos=metadata,google=os.getenv('GOOGLE_CLIENT_ID',''),maps=os.getenv('GOOGLE_MAPS_BROWSER_KEY',''))
 @app.post('/api/change')
 def change(body:dict):
  with lock:
+   db.execute('BEGIN IMMEDIATE')
+   try:
+    return _change(body)
+   except Exception:
+    db.rollback()
+    raise
+
+def _change(body):
   s=state()
+  from contracts import validate_change
+  original,merged=validate_change(body,s)
   kind=body['kind']
-  r=body['row']
+  r=merged.copy()
   if kind not in ('clients','sites','meetings'):raise HTTPException(400,'Unknown record')
   a=s[kind]
   r.pop('stage',None)
@@ -78,7 +97,37 @@ def change(body:dict):
    action='Deleted' if body.get('delete') else 'Completed' if body.get('complete') else 'Created' if not before else 'Rescheduled' if before['time']!=r['time'] else 'Updated'
    s['calendarChanges'].insert(0,dict(action=action,at=dt.datetime.now().isoformat(timespec='seconds'),title=r['title'],time=r['time'],previous=before['time'] if before else '',client=r['client'],site=r['site'],id=r['id']))
    s['calendarChanges']=s['calendarChanges'][:500]
+  if not body.get('delete'):
+   current=next(x for x in a if x['id']==r['id'])
+   current['revision']=(original or {}).get('revision',0)+1
+  if kind=='meetings' and body.get('sync'):
+   if not body.get('delete'):current['syncStatus']='Pending'
+   payload=dict(row=r,remove=body.get('delete',False))
+   db.execute('INSERT INTO calendar_sync VALUES(?,?,?,?)',(uuid.uuid4().hex,json.dumps(payload),'pending',dt.datetime.now(ledger.IST).isoformat()))
   save(s)
+  return get()
+
+@app.get('/api/calendar-sync')
+def pending_sync():
+ with lock:
+  return [dict(id=k,**json.loads(payload)) for k,payload in db.execute("SELECT id,payload FROM calendar_sync WHERE status='pending' ORDER BY created LIMIT 50")]
+
+@app.post('/api/calendar-sync')
+def acknowledge_sync(body:dict):
+ if set(body)!={'id','googleId'} or not isinstance(body['id'],str) or not isinstance(body['googleId'],str):raise HTTPException(422,'Invalid sync receipt')
+ with lock,db:
+  row=db.execute("SELECT payload FROM calendar_sync WHERE id=? AND status='pending'",(body['id'],)).fetchone()
+  if not row:raise HTTPException(404,'Sync operation not found')
+  payload=json.loads(row[0]);s=state()
+  expected=payload['row'].get('googleId') or ('ff'+payload['row']['id'].encode().hex())
+  if not payload['remove'] and body['googleId']!=expected:raise HTTPException(422,'Unexpected remote event ID')
+  event=next((e for e in s['meetings'] if e['id']==payload['row']['id']),None)
+  if event and not payload['remove']:
+   remaining=[json.loads(p) for k,p in db.execute("SELECT id,payload FROM calendar_sync WHERE status='pending' AND id!=?",(body['id'],))]
+   newer=any(p['row']['id']==event['id'] for p in remaining)
+   event['googleId']=body['googleId'];event['syncStatus']='Pending' if newer else 'Synchronized';event['revision']=event.get('revision',0)+1
+   db.execute('update state set content=?',(json.dumps(s),))
+  db.execute("UPDATE calendar_sync SET status='done' WHERE id=?",(body['id'],))
  return get()
 @app.get('/api/media/{key}')
 def media(key:str):
@@ -97,8 +146,12 @@ def match(m):
  if x is None or y is None:return ''
  a=m.get('accuracy')
  if a is None or not 0<a<=12:return ''
- delta=a/108000
- sites=[t['id'] for t in state()['sites'] if abs(t['area']/float(t['record'])-1)<=.1 and all(inside(t['polygon'],x+u,y+v) for u in (-delta,delta) for v in (-delta,delta))]
+ from shapely.geometry import Polygon,Point
+ import math
+ scale=111320*math.cos(math.radians(x))
+ def shape(t):return Polygon([((lon-y)*scale,(lat-x)*110574) for lat,lon in t['polygon']])
+ uncertainty=Point(0,0).buffer(a)
+ sites=[t['id'] for t in state()['sites'] if abs(t['area']/float(t['record'])-1)<=.1 and shape(t).contains(uncertainty)]
  return sites[0] if len(sites)==1 else ''
 @app.post('/api/check')
 def check(file:UploadFile,info:str=Form('{}')):
@@ -116,7 +169,11 @@ def check(file:UploadFile,info:str=Form('{}')):
 @app.post('/api/add')
 def add(file:UploadFile,info:str=Form()):
  raw=file.file.read(30000001)
- m=json.loads(info)
+ try:
+  m=json.loads(info)
+  checked=inspect(raw)
+  if not isinstance(m,dict) or not all(k in m for k in ('id','site','client')):raise ValueError()
+ except Exception:raise HTTPException(422,'Invalid image or metadata')
  if len(raw)>30000000 or hashlib.sha256(raw).hexdigest()!=m['id']:raise HTTPException(400,'File changed')
  t=next((t for t in state()['sites'] if t['id']==m['site']),None)
  if not any(c['id']==m.get('client') for c in state()['clients']):raise HTTPException(400,'Choose a client first')
@@ -126,15 +183,12 @@ def add(file:UploadFile,info:str=Form()):
   if m.get('lat') is None:m.update(origin='No GPS',lat=None,lon=None)
  elif m.get('lat') is None:m.update(lat=t['lat'],lon=t['lon'],origin='Site centre')
  if not m.get('address'):m['address']=(address(m['lat'],m['lon']) if m.get('lat') is not None else '') or (t['name'] if t else 'Location unverified')
- key=uuid.uuid4().hex
- tasks[key]=pool.submit(process,raw,m)
- return key
+ return jobs.submit(raw,m)
 @app.get('/api/job/{key}')
 def job(key:str):
- f=tasks[key]
- if not f.done():return 'pending'
- if f.exception():return 'failed'
- return 'indexed' if f.result() else 'duplicate'
+ return jobs.status(key)
+@app.post('/api/job/{key}/retry')
+def retry_job(key:str):return jobs.retry(key)
 @app.post('/api/landmark')
 def landmark(body:dict):
  label=body.get('landmark')
@@ -149,6 +203,7 @@ def landmark(body:dict):
  return get()
 @app.post('/api/link')
 def link(body:dict):
+ if set(body)!={'id','site','verified'} or not all(isinstance(body[k],str) for k in ('id','site')) or body['verified'] is not True:raise HTTPException(422,'Choose a photo and confirm its site')
  with lock,db:
   s=state()
   t=next((t for t in s['sites'] if t['id']==body['site']),None)
@@ -183,6 +238,7 @@ def rank_photos(q,allowed=None,use_notes=True,all_scores=False):
  s=state()
  q=q.lower().strip()
  photos=[(m,v) for m,v in rows() if allowed is None or m['id'] in allowed]
+ if any(m.get('indexVersion') not in (None,vision.INDEX_VERSION) for m,v in photos):raise HTTPException(409,'Photo index version differs. Preserve the current database and reindex on a copy.')
  sites={t['id']:t for t in s['sites']}
  for m,v in photos:
   sites.setdefault(m['site'],dict(id=m['site'],status='Unverified',client='',name=m['address']))
@@ -235,6 +291,7 @@ def rank_photos(q,allowed=None,use_notes=True,all_scores=False):
  if not terms:return [dict(id=m['id'],score=None) for m,v in photos]
  terms=terms[:6]
  scores=vision.similarity(photos,terms)
+ image_scores=scores.copy()
  # Preserve the complete relationship as well as its separate components.
  joint=vision.similarity(photos,[' and '.join(terms)])[:,0] if len(terms)>1 else None
  for i,(m,v) in enumerate(photos):
@@ -244,7 +301,7 @@ def rank_photos(q,allowed=None,use_notes=True,all_scores=False):
    if use_notes and m.get('landmark'):scores[i,j]+=landmark_score(t,m['landmark'])
  rank=.55*scores.min(1)+.45*scores.mean(1)
  if joint is not None:rank=.75*rank+.25*joint
- return [dict(id=photos[i][0]['id'],score=round(float(rank[i]),3)) for i in np.argsort(-rank)[:None if all_scores else 12] if all_scores or rank[i]>=max(rank)-.045]
+ return [dict(id=photos[i][0]['id'],score=round(float(rank[i]),3),accepted=False,evidence=dict(image=round(float(image_scores[i].mean()),3),manualNotes=bool(use_notes and photos[i][0].get('landmark')),relationshipVerified=False),indexVersion=photos[i][0].get('indexVersion','legacy')) for i in np.argsort(-rank)[:None if all_scores else 12] if all_scores or rank[i]>=max(rank)-.045]
 from questions import answer
 from speech import speak as local_speak
 import assistant_engine,openai_tools
@@ -272,6 +329,7 @@ def activity(record:str=''):
 
 @app.post('/api/project')
 def project(body:dict):
+ if set(body)-{'id','name','completed'} or not isinstance(body.get('name'),str) or (body.get('id') is not None and not isinstance(body['id'],str)):raise HTTPException(422,'Invalid project record')
  name=str(body.get('name','')).strip()
  when=body.get('completed') or None
  if not 1<=len(name)<=100:raise HTTPException(400,'Provide a project name')
@@ -290,11 +348,26 @@ def project(body:dict):
 
 @app.post('/api/ask')
 def ask(body:dict):
- query=str(body.get('q','')).strip()[:450]
+ if set(body)-{'q','google','context','cloud'} or not isinstance(body.get('q'),str) or len(body['q'])>450:raise HTTPException(422,'Use a question of at most 450 characters')
+ if not isinstance(body.get('context') or {},dict) or not isinstance(body.get('cloud') or {},dict):raise HTTPException(422,'Invalid question options')
+ if any(k not in ('language','vision','voice') or type(v) is not bool for k,v in (body.get('cloud') or {}).items()):raise HTTPException(422,'Invalid cloud options')
+ query=body['q'].strip()
  if not query:raise HTTPException(400,'Enter a question')
  s=get()
  google=body.get('google')
  if google:
+  try:
+   if not isinstance(google,dict) or set(google)!={'from','until','events'} or not isinstance(google['events'],list) or len(google['events'])>2000:raise ValueError()
+   start,end=dt.date.fromisoformat(google['from']),dt.date.fromisoformat(google['until'])
+   if not 0<(end-start).days<=736:raise ValueError()
+   ids=set()
+   for event in google['events']:
+    if not isinstance(event,dict) or not all(isinstance(event.get(k),str) for k in ('id','time','title','client','site')):raise ValueError()
+    if len(event['id'])>256 or len(event['title'])>500 or event['id'] in ids:raise ValueError()
+    ids.add(event['id']);dt.datetime.fromisoformat(event['time'])
+    if event['client'] and not any(c['id']==event['client'] for c in s['clients']):raise ValueError()
+    if event['site'] and not any(t['id']==event['site'] for t in s['sites']):raise ValueError()
+  except (ValueError,TypeError,KeyError):raise HTTPException(422,'Invalid browser calendar window')
   # De-duplicate synced events, including ones moved or removed remotely.
   s['meetings']=[e for e in s['meetings'] if not e.get('googleId') or (not google['from']<=e['time'][:10]<=google['until'] and not any(g.get('googleId')==e['googleId'] for g in google['events']))]+google['events']
   s['googleLive']=True
@@ -310,9 +383,9 @@ def ask(body:dict):
   from questions import fmt
   result['text']+=(' Next meeting on '+fmt(upcoming[0])+'.' if upcoming else ' No upcoming meeting recorded.')
  if result['kind']=='calendar' or result.get('hasCalendar'):
-  result['source']='Google Calendar + FlowFiles · ±1 year' if google else 'FlowFiles calendar'
-  if google and not result.get('events') and not result.get('draft'):result['text']+=' Google Calendar checked within one year either side of today.'
- elif result['kind']=='changes':result['source']='Google Calendar + FlowFiles history' if google else 'FlowFiles change history'
+  result['source']='Google Calendar browser relay + FlowFiles' if google else 'FlowFiles calendar'
+  if google:result['calendarProvenance']='Browser-supplied calendar window; not independently fetched by this server'
+ elif result['kind']=='changes':result['source']='Google Calendar browser relay + FlowFiles history' if google else 'FlowFiles change history'
  else:result['source']='FlowFiles'
  if result.get('projects') is not None:result['source']='FlowFiles projects'
  return assistant_engine.verify(result,s)

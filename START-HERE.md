@@ -1,21 +1,9 @@
-# FlowFiles independent review
+# FlowFiles merged workspace
 
-The application is extracted directly into the repository root. Open this folder in Codex and run setup here. Read README.md for architecture and data sources. Use paths relative to this folder. Keep the demo local and use fictional records.
+Double-click **Start FlowFiles.cmd** and select **Explore demo account** at http://127.0.0.1:8777/. Keep the command window open while using the app. If the merged server is already running, the launcher reopens it.
 
-This review export omits the developer's .env, live database, private uploads, browser sessions, installed dependencies, local logs and build caches. It includes the 100 listing images from manifest.json. Listing locations are approximate. The selected development fixtures in tmp/plots include 70 road-training images and four upload probes. The listing index contains only the reference IDs the training script reads. The external CamVid training corpus is excluded. Retain third-party attribution and check reuse terms before publishing.
+This folder combines the returned Real-Estate-Flow-Files.zip source with a snapshot of the original local records and photographs. Edits here are independent of the original. The listing map locations remain approximate.
 
-No API key is needed for local review. Do not add personal credentials to the shared copy. Date-sensitive tests use the original demo snapshot and may give different answers on fresh dates. Run browser tests on a disposable copy only.
+**Keep this folder private.** It contains the local database, media and test outputs. The earlier review package instructions in docs/REVIEW-SETUP.md describe a separate, sanitized export. No developer .env or logged-in browser profiles were carried over. Configure optional cloud features separately. Enable spoken replies in the assistant if desired.
 
-## Full build
-
-Includes the local model weights and compiled frontend. On Windows open Command Prompt inside the extracted project directory. Install Python 3.11 x64 first. Run these commands in order.
-
-~~~bat
-call D-env.cmd
-py -3.11 -m venv .venv
-.venv\Scripts\python.exe -m pip install -r requirements.txt
-.venv\Scripts\python.exe store.py
-.venv\Scripts\python.exe launch.py
-~~~
-
-Allow time to index the 100 listing images on the first run. This creates a fresh demo database. For later runs use Start FlowFiles.cmd. Open http://127.0.0.1:8767 and choose Explore demo account. For frontend development install Node.js 24 and run npm ci followed by npm run build.
+See renders for browser previews and tmp/merge-report.json for the source comparison.

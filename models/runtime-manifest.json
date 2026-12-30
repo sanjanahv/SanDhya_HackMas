@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "indexVersion": "clip-vit-b32-five-crops-v1",
+  "provenance": "Original user-provided review export; upstream revisions were not recorded. Preserve attribution in README.md and models/language/MODEL_CARD.",
+  "weights": {
+    "detr.onnx": "cae09a307ed9247da7e2ce8bcf81522a6817f1ea2e82b9c4dde59f5964b62b4f",
+    "text_model_quantized.onnx": "73baab855d406190da9faa498cfedf65f15cf309f4cc7385b7b032e6d08e5c3a",
+    "vision_model_quantized.onnx": "583fd1110a514667812fee7d684952aaf82a99b959760c8d7dca7e0ab9839299",
+    "language/en_US-lessac-medium.onnx": "5efe09e69902187827af646e1a6e9d269dee769f9877d17b16b1b46eeaaf019f",
+    "language/model_quantized.onnx": "afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1"
+  }
+}

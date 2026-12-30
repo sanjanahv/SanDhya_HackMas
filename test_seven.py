@@ -2,11 +2,13 @@
 import os,sqlite3,tempfile,json,datetime as dt
 from pathlib import Path
 from unittest.mock import patch
+from test_support import baseline,current_change
 from PIL import Image
 root=Path(tempfile.mkdtemp(dir='tmp'))
 os.environ.update(FLOW_DATA=str(root),OPENAI_API_KEY='')
-with sqlite3.connect('file:storage/flow.db?mode=ro',uri=True) as src, sqlite3.connect(root/'flow.db') as dest:src.backup(dest)
+with sqlite3.connect(baseline().as_uri()+'?mode=ro',uri=True) as src, sqlite3.connect(root/'flow.db') as dest:src.backup(dest)
 import server as app,openai_tools as ai,assistant_engine as engine,ledger
+def change(body):return current_change(app,body)
 def ask(q,**kwargs):return app.ask(dict(q=q,**kwargs))
 today=dt.datetime.now(ledger.IST).date()
 last=str(today-dt.timedelta(days=today.weekday()+2))
@@ -26,14 +28,14 @@ print('PASS dated projects, reopening, validation')
 site=s['sites'][0]['id']
 a,b=[c['id'] for c in s['clients'][:2]]
 for buyer in (a,b):
- app.change(dict(kind='sites',row=dict(id=site,status='Sold',client=buyer)))
+ change(dict(kind='sites',row=dict(id=site,status='Sold',client=buyer)))
 assert app.activity(site)[0]['before']['client']==a and app.activity(site)[0]['after']['client']==b
 meeting=dict(id='test-visit',site=site,client=b,time=str(today)+'T10:00',title='Visit',notes='DO_NOT_STORE')
-app.change(dict(kind='meetings',row=meeting.copy()))
+change(dict(kind='meetings',row=meeting.copy()))
 meeting['time']=str(today)+'T11:00'
-app.change(dict(kind='meetings',row=meeting.copy()))
+change(dict(kind='meetings',row=meeting.copy()))
 for action in ('Rejected','Continue meeting','Confirmed'):
- app.change(dict(kind='meetings',row=meeting.copy(),complete=action))
+ change(dict(kind='meetings',row=meeting.copy(),complete=action))
 rows=app.activity(meeting['id'])
 assert [x['event'] for x in rows]==['Confirmed','Continue meeting','Rejected','Rescheduled','Created'],rows
 assert 'DO_NOT_STORE' not in str(rows)
@@ -52,7 +54,7 @@ assert any(e['id']=='external' for e in result['events']) and 'Google Calendar' 
 print('PASS stale context, absent names, invalid IDs and simulated Google event')
 def mock_call(post,tool,**args):
  post.return_value.json.return_value=dict(status='completed',output=[dict(type='function_call',name=tool,arguments=json.dumps(args))])
-with patch.dict(os.environ,OPENAI_API_KEY='fake'),patch.object(ai.requests,'post') as post:
+with patch.dict(os.environ,OPENAI_API_KEY='fake',FLOW_CLOUD_DAILY_CALLS='32'),patch.object(ai.requests,'post') as post:
  user=s['clients'][0]['name']
  query='status of '+user
  plain=ask(query)

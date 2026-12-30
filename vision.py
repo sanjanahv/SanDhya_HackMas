@@ -1,13 +1,21 @@
-import numpy as np, onnxruntime as ort, json, functools
+import numpy as np, onnxruntime as ort, json, functools,threading
 from PIL import ImageOps,Image
 from tokenizers import Tokenizer
 opt=ort.SessionOptions()
 opt.intra_op_num_threads=3
 def session(name):
- return ort.InferenceSession('models/'+name+'.onnx',opt,providers=['CPUExecutionProvider'])
-clip=session('vision_model_quantized')
-text=session('text_model_quantized')
-det=session('detr')
+ from model_assets import verify_file
+ return ort.InferenceSession(verify_file(name+'.onnx'),opt,providers=['CPUExecutionProvider'])
+class LazySession:
+ def __init__(self,name):self.name=name;self.value=None;self.lock=threading.Lock()
+ def run(self,*args,**kwargs):
+  with self.lock:
+   if self.value is None:self.value=session(self.name)
+  return self.value.run(*args,**kwargs)
+clip=LazySession('vision_model_quantized')
+text=LazySession('text_model_quantized')
+det=LazySession('detr')
+INDEX_VERSION='clip-vit-b32-five-crops-v1'
 labels=json.load(open('models/detr.json'))['id2label']
 tok=Tokenizer.from_file('models/tokenizer.json')
 tok.enable_truncation(max_length=77)
@@ -56,6 +64,9 @@ def regions(im):
  w,h=im.size
  return [vector(im.crop((int(w*x),int(h*y),int(w*(x+.65)),int(h*(y+.65))))).round(6).tolist() for x,y in [(0,0),(.35,0),(0,.35),(.35,.35)]]
 def index(im):
+ vec,tags,_=index_details(im)
+ return vec,tags
+def index_details(im):
  vec=vector(im)
  y=pixels(im.resize((512,512)),[.485,.456,.406],[.229,.224,.225])
  logits,boxes=det.run(None,{'pixel_values':y,'pixel_mask':np.ones((1,64,64),dtype=np.int64)})
@@ -65,4 +76,5 @@ def index(im):
  if attrs is not None:
   tags=sorted(set(tags).union(str(n) for n,score in zip(attrs['names'],vec@attrs['w']+attrs['b']) if score>.69))
  if road_score(vec)>.75:tags.append('road')
- return vec.tolist(),tags
+ detections=[dict(label=labels[str(p.argmax())],confidence=round(float(p.max()),5),box=[round(float(v),6) for v in box],coordinates='normalized centre-x centre-y width height',source='DETR') for p,box in zip(probs,boxes[0]) if p.argmax()!=91 and p.max()>.65]
+ return vec.tolist(),tags,detections

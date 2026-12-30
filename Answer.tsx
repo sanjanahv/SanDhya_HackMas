@@ -105,7 +105,7 @@ export function Answer({
   search,
   go,
 }) {
-  const [sound, mute] = useState(localStorage.readAnswers !== "off");
+   const [sound, mute] = useState(localStorage.readAnswers === "on");
   const [track, setTrack] = useState<Track>(null);
   const [playing, play] = useState(false),
     [error, err] = useState("");

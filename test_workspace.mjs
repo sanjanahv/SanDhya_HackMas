@@ -8,7 +8,7 @@ const tmp = process.cwd() + "/tmp/smoke-" + Date.now();
 fs.mkdirSync(tmp);
 fs.copyFileSync("storage/flow.db", tmp + "/flow.db");
 for (let f of fs.readdirSync("storage"))
-  if (f !== "flow.db") fs.copyFileSync("storage/" + f, tmp + "/" + f);
+  if (!f.startsWith("flow.db") && fs.statSync("storage/" + f).isFile()) fs.copyFileSync("storage/" + f, tmp + "/" + f);
 const server = spawn(
   ".venv/Scripts/python.exe",
   ["-m", "uvicorn", "server:app", "--port", "8797", "--log-level", "warning"],
