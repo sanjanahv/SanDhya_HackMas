@@ -21,7 +21,8 @@ export function calendarPayload(event: any): any {
     start: { dateTime: event.time, timeZone: zone },
     end: { dateTime: event.end || addMinutes(event.time,60), timeZone: zone },
   };
-  return { summary: event.title + ' · ' + event.site, description: event.notes,location:event.location||undefined,
+  return { summary: event.title + ' · ' + event.site, description: event.notes,location:event.location||'',
+    ...(event.providerMinutes!=null&&event.providerMinutes!==''?{reminders:{useDefault:false,overrides:[{method:'popup',minutes:Number(event.providerMinutes)}]}}:{}),
     extendedProperties: { private: { flowClient: event.client, flowSite: event.site } }, ...dates };
 }
 

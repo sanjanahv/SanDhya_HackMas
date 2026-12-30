@@ -853,6 +853,12 @@ function App() {
             )}
           </>
         )}
+        {kind==="meetings"&&<>
+          <label>Location<input {...bind("location")}/></label>
+          <label>Agreed next steps<textarea {...bind("nextSteps")}/></label>
+          <label>Follow-up date<input type="date" {...bind("followUp")}/></label>
+          <label>Google pop-up reminder (minutes before, optional)<input type="number" min="0" max="40320" {...bind("providerMinutes")}/></label>
+        </>}
         {kind !== "sites" && (
           <label>
             Notes
@@ -1431,7 +1437,8 @@ function App() {
             <form onSubmit={e=>search(e)}><input aria-label="Ask about your records" value={q} onChange={e=>type(e.target.value)}/><button disabled={!!pending}>Ask</button><button type="button" onClick={voice} aria-label="Microphone"><Mic/></button></form>
             <p role="status">{pending||(!answer?'Ask about properties, clients or appointments.':'')}</p>
             {answer&&<Answer {...{a:answer,open,select,client,clientRow,site,choose,search,go}}>{conversation()}</Answer>}
-          </section>:<>
+          </section>:null}
+          <div style={{display:rail?"none":"contents"}}>
           <div className="row">
             <h2>
               <CalendarDays />
@@ -1527,10 +1534,11 @@ function App() {
             .filter((e) => !past(e) && e.time.slice(0, 10) > day)
             .slice(0, 6)
             .map(event)}
-          <CalendarTools day={day} revision={d} onMeeting={id=>{const e=meetings.find(e=>e.id===id);if(e)open('Edit meeting',e);else note('External appointment: open Google Calendar to edit it.');}}
+          </div>
+          <div style={{display:rail?"none":"contents"}}><CalendarTools day={day} revision={d} onMeeting={id=>{const e=meetings.find(e=>e.id===id);if(e)open('Edit meeting',e);else note('External appointment: open Google Calendar to edit it.');}}
             onSlot={slot=>open('Schedule meeting',{id:crypto.randomUUID(),title:'Site visit',client:'',site:'',notes:'',...slot})}
             onRefresh={async()=>{if(linked){try{const result=await api('calendar/refresh',await googleWindow(d));data(result.state);note('Calendar refreshed from Google.');}catch(e){note(e.message);}}else await refresh();}} onError={note}/>
-          </>}
+          </div>
         </aside>
       </main>
       <nav>

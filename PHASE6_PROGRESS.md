@@ -42,3 +42,7 @@ Branch: feature/phase6-calendar. Push feature branches only; do not merge main.
 ## After bd460cf
 
 CalendarConnection, CalendarTools, API and server now support selection, provider revision checks, retry history and explicit resolution, seven-day agenda, working hours and browser reminders. Added sync log and conflicts tables. Reconnect and refresh to recover pending operations. Missing remote events require manual review. 49 backend checks passed, two model checks skipped, seven mocked provider tests and typecheck passed. Live OAuth, series edits, provider reminders, full conversational editing and restart acceptance remain unverified or incomplete.
+
+## Calendar follow-up from 70a7d31
+
+New provider_windows and calendar_owners tables and a calendar_sync owner column isolate private provider reads and retries by authenticated identity. Existing unclaimed jobs default to demo and require ownership review before production migration. Shared CRM appointments remain visible. Calendar polling stays mounted during assistant use. Added follow-up fields, provider pop-up settings, next meeting, reminder actions, outcome confirmation and next-meeting deferral. Verified 53 backend passes, two model skips, seven mocked transport passes and typecheck. Back up SQLite before rollout. Restore the matching backup when reverting because the outbox shape changed. Live Google access remains unverified.

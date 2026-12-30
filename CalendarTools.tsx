@@ -17,9 +17,12 @@ export function CalendarTools({day,revision,onMeeting,onSlot,onRefresh,onError})
   return <section className="calendarTools" aria-label="Calendar intelligence">
     <div className="row"><h3><CalendarCheck size={17}/> Daily briefing</h3><button title="Refresh calendar data" onClick={async()=>{await onRefresh();await load();}}><RefreshCw size={16}/></button></div>
     {!data?<div className="skeleton" role="status" aria-label="Loading briefing"/>:<>
-      <p>{data.briefing}</p><small>{data.source}</small>{data.googleRefreshedAt&&<small>Google refreshed {data.googleRefreshedAt.replace('T',' ')}</small>}
+      <p>{data.briefing}</p>
+      {data.next&&<button onClick={()=>onMeeting(data.next.id)}>Next · {data.next.title} · {data.next.time.replace('T',' ')}</button>}
+      <details><summary>Follow-ups due · {data.follow.length}</summary>{data.follow.map(e=><button key={e.id} onClick={()=>onMeeting(e.id)}>{e.followUp} · {e.title} · {e.nextSteps}</button>)}</details>
+      <details><summary>Recent reminder actions</summary>{data.reminderHistory.map(e=><p key={e.key}>{e.action} · {e.at}</p>)}</details><small>{data.source}</small>{data.googleRefreshedAt&&<small>Google refreshed {data.googleRefreshedAt.replace('T',' ')}</small>}
       {data.entries.filter(e=>e.conflicts.length).map(e=><button className="conflictNotice" key={e.id} onClick={()=>onMeeting(e.id)}>Overlapping: {e.title}</button>)}
-      <details><summary>Meeting summaries · recorded notes</summary>{data.entries.length?data.entries.map(e=><button className="briefingEvent" key={e.id} onClick={()=>onMeeting(e.id)}><b>{e.title} · {e.clientName}</b><small>{e.summary||'No meeting notes recorded.'}</small>{e.outcome&&<small>Outcome: {e.outcome}</small>}</button>):<p>No meetings for this day.</p>}</details>
+      <details><summary>Meeting summaries · recorded notes</summary>{data.entries.length?data.entries.map(e=><button className="briefingEvent" key={e.id} onClick={()=>onMeeting(e.id)}><b>{e.title} · {e.clientName}</b><small>{e.site} · {e.time} · {e.duration?e.duration+" min":"Duration unrecorded"}</small><small>{e.nextSteps} {e.followUp}</small><small>{e.summary||'No meeting notes recorded.'}</small>{e.outcome&&<small>Outcome: {e.outcome}</small>}</button>):<p>No meetings for this day.</p>}</details>
       <button onClick={()=>setWeek(!week)}>{week?'Close week':'Seven-day agenda'}</button>
       {week&&data.week.map(e=><button className="briefingEvent" key={e.id} onClick={()=>onMeeting(e.id)}>{e.time.replace('T',' ')} · {e.title} · {e.site}</button>)}
       <details><summary>Working hours and reminders</summary>

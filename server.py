@@ -12,6 +12,7 @@ import re,requests,concurrent.futures,uuid,numpy as np
 import vision
 app=FastAPI()
 import calendar_api
+from calendar_api import owner
 calendar_api.install()
 app.include_router(calendar_api.router)
 import business_api
@@ -30,6 +31,10 @@ def get():
  s=state()
  for group in ('clients','sites','meetings'):
   for row in s[group]:row.setdefault('revision',0)
+ for e in s['meetings']:
+  if (e.get('googleId') or e.get('syncStatus')) and not calendar_api.owns(e['id']):
+   for field in ('googleId','calendarId','updated','link','remoteStatus','lastSyncedAt','recurringEventId'):e.pop(field,None)
+   e['syncStatus']='Managed by another user'
  for c in s['clients']:c['stage']=stage(s,c['id'])
  with lock:
   metadata=[with_features(json.loads(x)) for x, in db.execute("select json_remove(meta,'$.regions') from photos order by rowid desc")]
@@ -49,6 +54,8 @@ def _change(body):
   s=state()
   from contracts import validate_change
   original,merged=validate_change(body,s)
+  if body['kind']=='meetings' and original and (original.get('googleId') or original.get('syncStatus')) and not calendar_api.owns(original['id']):
+   raise HTTPException(403,'Only the linked calendar owner can modify this appointment.')
   kind=body['kind']
   r=merged.copy()
   if kind not in ('clients','sites','meetings'):raise HTTPException(400,'Unknown record')
@@ -116,33 +123,35 @@ def _change(body):
   if kind=='meetings' and body.get('sync'):
    r['calendarId']=(before or {}).get('calendarId') or ('primary' if (before or {}).get('googleId') else body.get('syncCalendar','primary'))
    if not body.get('delete'):current.update(syncStatus='Pending',calendarId=r['calendarId'])
+   db.execute('INSERT OR IGNORE INTO calendar_owners VALUES(?,?)',(r['id'],owner()))
+   if not calendar_api.owns(r['id']):raise HTTPException(403,'This calendar mapping belongs to another user.')
    payload=dict(row=r,remove=body.get('delete',False))
-   db.execute('INSERT INTO calendar_sync VALUES(?,?,?,?)',(uuid.uuid4().hex,json.dumps(payload),'pending',dt.datetime.now(ledger.IST).isoformat()))
+   db.execute('INSERT INTO calendar_sync(id,payload,status,created,owner) VALUES(?,?,?,?,?)',(uuid.uuid4().hex,json.dumps(payload),'pending',dt.datetime.now(ledger.IST).isoformat(),owner()))
   save(s)
   return get()
 
 @app.get('/api/calendar-sync')
 def pending_sync():
  with lock:
-  return [dict(id=k,**json.loads(payload)) for k,payload in db.execute("SELECT id,payload FROM calendar_sync WHERE status='pending' ORDER BY created LIMIT 50")]
+  return [dict(id=k,**json.loads(payload)) for k,payload in db.execute("SELECT id,payload FROM calendar_sync WHERE status='pending' AND owner=? ORDER BY created LIMIT 50",(owner(),))]
 
 @app.post('/api/calendar-sync')
 def acknowledge_sync(body:dict):
  if (set(body)-{'id','googleId','updated'} or not {'id','googleId'}<=set(body)) or not isinstance(body['id'],str) or not isinstance(body['googleId'],str):raise HTTPException(422,'Invalid sync receipt')
  with lock,db:
-  row=db.execute("SELECT payload FROM calendar_sync WHERE id=? AND status='pending'",(body['id'],)).fetchone()
+  row=db.execute("SELECT payload FROM calendar_sync WHERE id=? AND status='pending' AND owner=?",(body['id'],owner())).fetchone()
   if not row:raise HTTPException(404,'Sync operation not found')
   payload=json.loads(row[0]);s=state()
   expected=payload['row'].get('googleId') or ('ff'+payload['row']['id'].encode().hex())
   if not payload['remove'] and body['googleId']!=expected:raise HTTPException(422,'Unexpected remote event ID')
   event=next((e for e in s['meetings'] if e['id']==payload['row']['id']),None)
   if event and not payload['remove']:
-   remaining=[json.loads(p) for k,p in db.execute("SELECT id,payload FROM calendar_sync WHERE status='pending' AND id!=?",(body['id'],))]
+   remaining=[json.loads(p) for k,p in db.execute("SELECT id,payload FROM calendar_sync WHERE status='pending' AND id!=? AND owner=?",(body['id'],owner()))]
    newer=any(p['row']['id']==event['id'] for p in remaining)
    event['calendarId']=payload['row'].get('calendarId','primary');event['lastSyncedAt']=local_now().isoformat(timespec='seconds')
    if isinstance(body.get('updated'),str):event['updated']=body['updated']
    event['googleId']=body['googleId'];event['syncStatus']='Pending' if newer else 'Synchronized';event['revision']=event.get('revision',0)+1
-   for pending_id,pending_payload in db.execute("SELECT id,payload FROM calendar_sync WHERE status='pending' AND id!=?",(body['id'],)).fetchall():
+   for pending_id,pending_payload in db.execute("SELECT id,payload FROM calendar_sync WHERE status='pending' AND id!=? AND owner=?",(body['id'],owner())).fetchall():
     pending=json.loads(pending_payload)
     if pending['row']['id']==event['id']:
      pending['row'].update(googleId=body['googleId'],calendarId=event['calendarId'],updated=event.get('updated'))

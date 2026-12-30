@@ -19,7 +19,7 @@ class ChangeRequest(BaseModel):
 FIELDS={
  'clients':set('id name phone email notes site stage demo revision'.split()),
  'sites':set('id name number area record polygon lat lon status client interests soldAt revision'.split()),
- 'meetings':set('id title time end timezone allDay client site notes location completed outcome googleId calendarId recurringEventId external origin link updated demo choosing revision syncStatus remoteStatus'.split()),
+ 'meetings':set('id title time end timezone allDay client site notes location nextSteps followUp providerMinutes completed outcome googleId calendarId recurringEventId external origin link updated demo choosing revision syncStatus remoteStatus'.split()),
 }
 
 def validate_change(body,s):
@@ -57,6 +57,11 @@ def validate_change(body,s):
         links=merged.get('interests',{})
         if not isinstance(links,dict) or any(k not in clients or v not in ('Confirmed','Continue meeting','Rejected','Enquiry','Closed') for k,v in links.items()):raise HTTPException(422,'Invalid client interest')
     if kind=='meetings':
+        try:
+            if merged.get('followUp'):dt.date.fromisoformat(merged['followUp'])
+            if merged.get('providerMinutes') not in (None,'') and not 0<=int(merged['providerMinutes'])<=40320:raise ValueError()
+            if any(k in merged and not isinstance(merged[k],str) for k in ('nextSteps','location')):raise ValueError()
+        except (TypeError,ValueError):raise HTTPException(422,'Invalid meeting details')
         if merged.get('client') not in clients or merged.get('site') not in sites:raise HTTPException(422,'Choose an existing client and site')
         if not isinstance(merged.get('title'),str) or not merged['title'].strip():raise HTTPException(422,'Enter a meeting title')
         try:

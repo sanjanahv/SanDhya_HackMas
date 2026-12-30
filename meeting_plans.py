@@ -160,13 +160,18 @@ def decide(body:Decision):
         with store.db:
             store.db.execute('BEGIN IMMEDIATE')
             s=store.state()
-            if pending['version']!=snapshot(s):
+            import server
+            if pending['version']!=snapshot(server.get()):
                 raise HTTPException(409,'The records changed. Please prepare a new preview.')
+            if pending.get('operation')=='complete':
+                item=pending['items'][0]
+                server._change(dict(kind='meetings',row=dict(id=item['id'],revision=item.get('revision',0)),complete=pending['outcome']))
+                return dict(text='Recorded outcome: '+pending['outcome'],ids=[item['id']])
             if pending.get('operation')=='cancel':
                 ids={p['id'] for p in pending['items']}
                 for event in s['meetings']:
                     if event['id'] in ids:
-                        if event.get('completed') or event.get('googleId'):raise HTTPException(409,'This meeting must be reviewed in the calendar.')
+                        if event.get('completed') or event.get('googleId') or event.get('syncStatus'):raise HTTPException(409,'This meeting must be reviewed in the calendar.')
                         s['calendarChanges'].insert(0,{**event,'action':'Deleted','at':local_now().isoformat(timespec='seconds'),'previous':event['time']})
                 s['meetings']=[e for e in s['meetings'] if e['id'] not in ids]
                 store.db.execute('UPDATE state SET content=? WHERE id=1',(json.dumps(s),))
@@ -174,7 +179,9 @@ def decide(body:Decision):
                 return dict(text='Cancelled the selected local meeting. No external calendar was changed.',ids=list(ids))
             for item in pending['items']:
                 start=parse_iso(item['time'])
-                if start<=local_now() or conflicts(start,parse_iso(item['end']),s['meetings'],item['id']):
+                import calendar_api,calendar_service
+                events,_=calendar_api.calendar_events(s)
+                if start<=local_now() or calendar_service.outside_policy((start,parse_iso(item['end'])),calendar_api.policy()) or conflicts(start,parse_iso(item['end']),events,item['id']):
                     raise HTTPException(409,'Time unavailable. Review the calendar.')
                 old=next((e for e in s['meetings'] if e['id']==item['id']),None)
                 if bool(old)!=pending['move']:

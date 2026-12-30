@@ -53,9 +53,12 @@ def calendar_insights(s,day=None):
         overlapping=conflicts(s['meetings'],*span,skip=e['id']) if not e.get('completed') else []
         entries.append(dict(id=e['id'],title=e['title'],client=e.get('client',''),clientName=people.get(e.get('client'),{}).get('name','Unassigned'),
                             site=e.get('site',''),time=e['time'],end=e.get('end'),completed=bool(e.get('completed')),outcome=e.get('outcome'),conflicts=overlapping,
+                            duration=int((span[1]-span[0]).total_seconds()/60) if e.get('end') else None,nextSteps=e.get('nextSteps'),followUp=e.get('followUp'),
                             summary=(e.get('notes') or '').strip()[:600],summarySource='Recorded notes; no inferred conversation transcript'))
     overdue=[dict(id=e['id'],title=e['title'],client=e.get('client',''),time=e['time'],site=e.get('site','')) for e in s['meetings'] if not e.get('completed') and (span:=interval(e)) and span[1]<now]
     soon=[dict(id=e['id'],title=e['title'],time=e['time'],client=e.get('client','')) for e in s['meetings'] if not e.get('completed') and (span:=interval(e)) and now<=span[0]<=now+dt.timedelta(minutes=30)]
-    return dict(day=day.isoformat(),timezone='Asia/Kolkata',entries=entries,overdue=overdue,upcomingReminders=soon,
+    follow=[e for e in s['meetings'] if e.get('followUp') and e['followUp']<=day.isoformat() and e.get('outcome') not in ('Confirmed','Rejected')]
+    upcoming=sorted((e for e in s['meetings'] if not e.get('completed') and interval(e) and interval(e)[0]>=now),key=lambda e:interval(e)[0])
+    return dict(follow=follow,next=upcoming[0] if upcoming else None,day=day.isoformat(),timezone='Asia/Kolkata',entries=entries,overdue=overdue,upcomingReminders=soon,
                 briefing=f'{len(entries)} recorded appointments for {day.isoformat()}; {sum(bool(e["conflicts"]) for e in entries)} with an overlap and {len(overdue)} past meetings awaiting an outcome.',
                 source='Local records only. Reminders work while this workspace is open.')
