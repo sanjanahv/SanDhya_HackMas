@@ -1,0 +1,361 @@
+{
+  "validation": {
+    "images": {
+      "A": "../plots/43.jpg",
+      "B": "../plots/88.jpg",
+      "C": "../plots/90.jpg",
+      "D": "../plots/97.jpg",
+      "E": "chelsea.png",
+      "F": "coffee.png",
+      "G": "astronaut.png",
+      "H": "camera.png"
+    },
+    "queries": [
+      [
+        "Show me the plot with a child holding a balloon.",
+        []
+      ],
+      [
+        "Find the site with a red scooter beside a tree.",
+        []
+      ],
+      [
+        "Show me a property with a blue water tank.",
+        []
+      ],
+      [
+        "Find the plot opposite an unfinished building.",
+        []
+      ],
+      [
+        "Show plots with coconut trees but no visible vehicles.",
+        [
+          "B"
+        ]
+      ],
+      [
+        "Find the site with a yellow excavator.",
+        []
+      ],
+      [
+        "Show me the plot with a shop signboard.",
+        []
+      ],
+      [
+        "Find the empty site with reddish soil and a white car.",
+        []
+      ],
+      [
+        "Show me the plot with a black gate on the left.",
+        []
+      ],
+      [
+        "Find the property with construction materials near the entrance.",
+        []
+      ],
+      [
+        "Show me a plot with a purple helicopter.",
+        []
+      ],
+      [
+        "Find a photograph containing a submarine.",
+        []
+      ],
+      [
+        "Show me a photo of a cat.",
+        [
+          "E"
+        ]
+      ],
+      [
+        "Show me the photograph with a coffee cup.",
+        [
+          "F"
+        ]
+      ],
+      [
+        "Find the image of an astronaut.",
+        [
+          "G"
+        ]
+      ],
+      [
+        "Find a photograph showing a gravel road under construction.",
+        [
+          "A"
+        ]
+      ],
+      [
+        "Show the picture of a site plan with a green highlighted section.",
+        [
+          "C"
+        ]
+      ],
+      [
+        "Show me a photograph of a camera on a tripod.",
+        [
+          "H"
+        ]
+      ],
+      [
+        "Find the photograph with palm trees.",
+        [
+          "B"
+        ]
+      ],
+      [
+        "Find a picture of a cup beside a spoon.",
+        [
+          "F"
+        ]
+      ],
+      [
+        "Show me the picture with a person.",
+        [
+          "G",
+          "H"
+        ]
+      ],
+      [
+        "Show me a photo of a catt.",
+        [
+          "E"
+        ]
+      ],
+      [
+        "Show the photograph of a space suit.",
+        [
+          "G"
+        ]
+      ],
+      [
+        "Show the plot with a dirt track.",
+        [
+          "B"
+        ]
+      ]
+    ],
+    "objects": [
+      [
+        "E",
+        "cat",
+        true
+      ],
+      [
+        "G",
+        "person",
+        true
+      ],
+      [
+        "H",
+        "person",
+        true
+      ],
+      [
+        "F",
+        "cup",
+        true
+      ],
+      [
+        "F",
+        "spoon",
+        true
+      ],
+      [
+        "A",
+        "bus",
+        false
+      ],
+      [
+        "D",
+        "person",
+        false
+      ],
+      [
+        "B",
+        "truck",
+        false
+      ]
+    ],
+    "ocr": [
+      [
+        "C",
+        "ROAD"
+      ],
+      [
+        "C",
+        "1129"
+      ]
+    ],
+    "spatial": [
+      [
+        "F",
+        "cup left of spoon",
+        true
+      ],
+      [
+        "F",
+        "cup right of spoon",
+        false
+      ],
+      [
+        "H",
+        "person right of camera",
+        false
+      ]
+    ],
+    "assistant": [
+      "Show me the plot with a child holding a balloon.",
+      "Find the site with a red scooter beside a tree.",
+      "Show me a property with a blue water tank.",
+      "Find the plot opposite an unfinished building.",
+      "Show plots with coconut trees but no visible vehicles.",
+      "Find the site with a yellow excavator.",
+      "Show me the plot with a shop signboard.",
+      "Find the empty site with reddish soil and a white car.",
+      "Show me the plot with a black gate on the left.",
+      "Find the property with construction materials near the entrance.",
+      "Show me a plot with a purple helicopter.",
+      "Find a photograph containing a submarine.",
+      "Show me a photo of a cat.",
+      "Show me another photograph similar to the previous result.",
+      "Only show the ones with a paved road.",
+      "Exclude the properties with visible construction."
+    ]
+  },
+  "test": {
+    "images": {
+      "I": "rocket.jpg",
+      "J": "brick.png",
+      "K": "grass.png",
+      "L": "gravel.png",
+      "M": "clock_motion.png",
+      "N": "coins.png"
+    },
+    "queries": [
+      [
+        "Show me a photograph of bricks",
+        [
+          "J"
+        ]
+      ],
+      [
+        "Find the photo with a brick wall",
+        [
+          "J"
+        ]
+      ],
+      [
+        "Show photos of grass",
+        [
+          "K"
+        ]
+      ],
+      [
+        "Show the image with gravel",
+        [
+          "L"
+        ]
+      ],
+      [
+        "Show the picture of small rocks",
+        [
+          "L"
+        ]
+      ],
+      [
+        "Show me a rocket",
+        [
+          "I"
+        ]
+      ],
+      [
+        "Find the image with a white rocket",
+        [
+          "I"
+        ]
+      ],
+      [
+        "Show a photo with towers and a rocket",
+        [
+          "I"
+        ]
+      ],
+      [
+        "Find the photo of coins",
+        [
+          "N"
+        ]
+      ],
+      [
+        "Show me a photo with rows of coins",
+        [
+          "N"
+        ]
+      ],
+      [
+        "Show me a blurry clock",
+        [
+          "M"
+        ]
+      ],
+      [
+        "Show me a photograph with a blue sky",
+        [
+          "I"
+        ]
+      ],
+      [
+        "Show a photo of grass or gravel",
+        [
+          "K",
+          "L"
+        ]
+      ],
+      [
+        "Find the photo with a white airplane",
+        []
+      ],
+      [
+        "Show me a picture with a purple helicopter",
+        []
+      ],
+      [
+        "Find the image of a red brick wall",
+        []
+      ],
+      [
+        "Find a photograph with a cow",
+        []
+      ],
+      [
+        "Find the image with the yellow car",
+        []
+      ],
+      [
+        "Show a photo with a dog beside a bicycle",
+        []
+      ],
+      [
+        "Find a photo of a red balloon",
+        []
+      ],
+      [
+        "Show a photograph of a tall apartment building",
+        []
+      ],
+      [
+        "Show me a photo with a bus stop",
+        []
+      ],
+      [
+        "Find a photo of a blue excavator",
+        []
+      ],
+      [
+        "Find the picture containing a train",
+        []
+      ]
+    ]
+  }
+}

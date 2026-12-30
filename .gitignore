@@ -18,6 +18,7 @@ dist/
 
 # Local previews, archives, databases and signing credentials
 /renders/
+/visual-index/
 *.zip
 *.db
 *.db-*

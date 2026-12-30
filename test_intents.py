@@ -45,7 +45,10 @@ for q in ['who rejected the last site','who was the most recent client that reje
  check(q,lambda a:a['kind']=='history' and bool(a.get('clients')))
 for q in ['what is the status of the client named Dhyan','status of buyer named Rhea Nair','status of the client called Naveen Mehta']:
  check(q,lambda a:a.get('missingClient') and not a['clients'])
-for q in ['show me photos with a water tank','which plot had a child holding a balloon','the picture near the coconut trees','find the plot with the blue gate']:
+# A nearest neighbour cannot establish a child holding an object.
+check('which plot had a child holding a balloon',lambda a:a['kind']=='visual' and
+      not any(r.get('accepted') for r in a['photos']) and bool(a.get('morePhotos')))
+for q in ['show me photos with a water tank','the picture near the coconut trees','find the plot with the blue gate']:
  check(q,lambda a:a['kind']=='visual' and len(a['photos'])>0)
 for q in ['show upcoming meetings','which meetings did we complete last week','what is on my calendar tomorrow']:
  check(q,lambda a:a['kind']=='calendar')
@@ -85,7 +88,8 @@ assert not bad,bad
 # Exercise actual writes against this isolated copy. A subsequent edit must not reorder a sale.
 t=next(t for t in s['sites'] if t['status']=='Available')
 def edit(status,client):
- state=server.change(dict(kind='sites',row=dict(t,status=status,client=client)))
+ current=next(x for x in server.get()['sites'] if x['id']==t['id'])
+ state=server.change(dict(kind='sites',row=dict(current,status=status,client=client)))
  return next(x for x in state['sites'] if x['id']==t['id'])
 sold=edit('Sold','0')
 assert sold['soldAt'] and edit('Sold','0')['soldAt']==sold['soldAt']

@@ -1,0 +1,26 @@
+.ff-evidence {
+  padding: 10px 13px;
+  border: 1px solid #dbe7e8;
+  border-radius: 12px;
+  background: #f5f9f9;
+  font-size: 13px;
+  line-height: 1.55;
+  margin: 8px 0 14px;
+  overflow-wrap: anywhere;
+}
+.ff-evidence summary { cursor:pointer; font-weight:600; color:#146d62 }
+.ff-evidence[open] > * + * { display:block; margin-top:6px }
+.ff-evidence .ff-hit { color:#126255 }
+.ff-tags span { display:inline-block; padding:2px 8px; margin:2px 4px 2px 0; background:#e2f2ee; border-radius:16px }
+.ff-photo { position:relative; width:fit-content; max-width:100%; margin:0 auto 12px; overflow:hidden; border-radius:10px }
+.ff-photo img.full { display:block; width:auto; max-width:100%; height:auto; margin:0 }
+.ff-region { position:absolute; outline:2px solid #64edd0; box-shadow:0 0 0 3px #17293980; pointer-events:none }
+.ff-region b { white-space:nowrap; display:inline-block; font-size:11px; background:#172939; color:white; padding:2px 5px }
+.ff-empty { padding:16px; background:#f5f8fa; border-radius:12px; margin:10px 0 }
+.ff-skeleton { background:linear-gradient(90deg,#e0e9ee,#fff,#e0e9ee); background-size:200%; width:50px; height:9px; border-radius:6px }
+@media (prefers-reduced-motion:no-preference) {
+  .ff-skeleton { animation:ff-sweep 1.2s infinite linear }
+  @keyframes ff-sweep { to { background-position:-200% } }
+  .ff-evidence[open] > div { animation:ff-appear .18s ease }
+  @keyframes ff-appear { from { opacity:0; transform:translateY(-3px) } }
+}

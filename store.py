@@ -1,3 +1,5 @@
+import tempfile
+from contextvars import ContextVar
 import sqlite3,json,hashlib,datetime as dt,io,os,threading
 from pathlib import Path
 from PIL import Image,ImageOps,ImageDraw,ImageFont
@@ -49,8 +51,22 @@ def save(s):
     comparable=lambda r:{k:v for k,v in r.items() if k!='revision'}
     if old and comparable(old)!=comparable(row):row['revision']=old.get('revision',0)+1
   db.execute('update state set content=?',(json.dumps(s),))
+def cached_features():
+ if root.resolve()!=(Path(__file__).resolve().parent/'storage').resolve():return {}
+ try:
+  cache=json.loads(Path('visual-index/features.json').read_text(encoding='utf8'))
+  from photo_features import VERSION
+  return {k:v for k,v in cache.items() if isinstance(v,dict) and v.get('version')==VERSION}
+ except (OSError,ValueError,AttributeError):return {}
+
+_enrichment=cached_features()
+def with_features(meta):
+ if meta.get('id') in _enrichment and 'features' not in meta:
+  meta['features']=_enrichment[meta['id']]
+ return meta
+
 def rows():
- with lock:return [(json.loads(m),json.loads(v)) for m,v in db.execute('select meta,vec from photos order by rowid desc')]
+ with lock:return [(with_features(json.loads(m)),json.loads(v)) for m,v in db.execute('select meta,vec from photos order by rowid desc')]
 def migrate():
  s=state()
  if not any(t['id'].startswith('NB-') for t in s['sites']):return
@@ -97,21 +113,29 @@ def stamp(im,m):
  coords="No GPS" if m.get("lat") is None else f"{m['lat']:.6f}, {m['lon']:.6f}"
  bar.text((w*.025,h-w*.053),coords+"   |   "+(m.get('date') or 'Capture time unknown')+'   |   '+m['origin'],font=font(.018),fill='white')
  return im
+report_step=ContextVar('photo_step', default=lambda _:None)
 def process(raw,m):
- import vision
+ from photo_features import extract
  id=m['id']
  with lock:
   if db.execute('select 1 from photos where id=?',(id,)).fetchone():return False
  im=ImageOps.exif_transpose(Image.open(io.BytesIO(raw))).convert('RGB')
  im.thumbnail((2000,2000))
- vec,m['objects'],m['detections']=vision.index_details(im)
- m['indexVersion']=vision.INDEX_VERSION
+ vec,features=extract(im, report_step.get())
+ m.update(features)
+ report_step.get()('Saving index')
  m['locationProvenance']=m.get('origin','Unverified')
- m['regions']=vision.regions(im)
  original=root/id
- temporary=root/(id+'.part')
- temporary.write_bytes(raw)
- temporary.replace(original)
+ # Publish only complete files. A crash during the write must not poison a retry.
+ if not original.exists():
+  with tempfile.NamedTemporaryFile(dir=root,suffix='.part',delete=False) as output:
+   output.write(raw)
+  try:
+   os.link(output.name,original)
+  except FileExistsError:
+   if original.read_bytes()!=raw:raise ValueError('Original checksum conflict')
+  finally:Path(output.name).unlink(missing_ok=True)
+ elif original.read_bytes()!=raw:raise ValueError('Original checksum conflict')
  stamp(im.copy(),m).save(root/(id+'.jpg'),quality=92)
  im.thumbnail((550,420))
  im.save(root/(id+'-sm.jpg'),quality=86)

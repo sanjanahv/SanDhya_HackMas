@@ -126,6 +126,7 @@ def answer(raw,s,rank,ctx):
  focus=[cid] if cid else []
  byid=re.search(r'\bb ?d ?a ?0*(\d+)\b',q)
  number=re.search(r'\b(?:plot|site|parcel) (?:number |no )?(\d+)\b',q)
+ if number and has('photos?|photographs?|images?|pictures?|signboard|visible text'):number=None
  # A number must not steer the semantic fallback to unrelated records.
  # Explicit words such as "photo", "sale" and "meeting" still route below.
  if byid or number:label,score='details',1.
@@ -135,7 +136,7 @@ def answer(raw,s,rank,ctx):
  if (byid or number) and not ts:return reply("I couldn't find that site"+(' for '+cn if cn else '')+'.',clients=focus)
  if number and len(ts)>1:return reply('That number appears in multiple layouts. Select a parcel to check.',sites=[t['id'] for t in ts])
  photo=re.search(r'\b(?:photo|picture|image|photograph) (?:number )?0*(\d+)\b',q)
- visual=photo or has('(?:plot|site|land|lot|one|property) (?:with|beside|behind|next to|facing|has (?:a|an|the)|showing|containing|where|featuring|that had|that showed|near|which had)|painted numbers|flags?|photos?|photographs?|images?|pictures?|tree[s]?|palm[s]?|lamp ?post|balloons?|playgrounds?|billboards?|windmills?|rickshaws?|bicycles?|temples?|fountains?|electric pole|pole[s]?|compound wall|fence|gate|paved road|red soil|building[s]?|excavators?|jcb|digger|bulldozer|rickshaw|scooter|staircase|stairs|towers?|high rise|water tanks?|curb|kerb|balconies|rooftop|power lines|marker stone|landmarks?|mud|vehicles?|sky|grass|greenery|blue|red|white|colour|color')
+ visual=photo or has('signboards?|opposite|scooters?|motorcycles?|construction materials|balloons?|plots? with|sites? with|properties with|(?:plot|site|land|lot|one|property) (?:with|beside|behind|next to|facing|has (?:a|an|the)|showing|containing|where|featuring|that had|that showed|near|which had)|painted numbers|flags?|photos?|photographs?|images?|pictures?|tree[s]?|palm[s]?|lamp ?post|balloons?|playgrounds?|billboards?|windmills?|rickshaws?|bicycles?|temples?|fountains?|electric pole|pole[s]?|compound wall|fence|gate|paved road|red soil|building[s]?|excavators?|jcb|digger|bulldozer|rickshaw|scooter|staircase|stairs|towers?|high rise|water tanks?|curb|kerb|balconies|rooftop|power lines|marker stone|landmarks?|mud|vehicles?|sky|grass|greenery|blue|red|white|colour|color')
  action=has('schedule a|book|create|arrange|add|reschedule|postpone|move|shift|cancel|delete|remove|set up|push back|organize|organise')
  calendar_query=has('catch up|lined up|speak with|see next|seeing|sit down|viewing|meet|meetings?|met|visits?|appointments?|walkthrough|calendar|schedule|events?|agenda|diary|available slots|busy|free|today|tomorrow|yesterday|upcoming|next call|follow up|calls?|what s next|plans|this week|next week|next month|dates?')
  notes=has('talk about|looking for|priorities|instructions|notes?|discussed|discussion|preferences?|requirements?|feedback|comments?|requested|want|wants|said|say')
@@ -204,7 +205,7 @@ def answer(raw,s,rank,ctx):
     desc=re.sub(r'\b(?:is|this|there|does|in|an|a|the|show|contain|have|can|you|see|of|any|it)\b',' ',desc).strip()
     if desc:
      r=rank(desc,{m['id']})
-     text=('Possible match for '+desc+'. Please check the photo.' if r and (r[0]['score'] or 0)>.26 else 'I cannot reliably confirm '+desc+' in this photo.')
+     text=('Possible match for '+desc+'. Please check the photo.' if r and r[0].get('category') in ('Strong evidence','Possible match requiring review') else 'I cannot reliably confirm '+desc+' in this photo.')
    if m.get('landmark'):text+=' Visible landmark — '+m['landmark']+'.'
    if has('client|whose|who'):text+=' Linked clients — '+(', '.join(who[i]['name'] for i in cs if i in who) or 'none')+'.'
    if has('where|location|coordinates') and m.get('lat') is not None:text+=f" {m['origin']} · {m['lat']:.5f}, {m['lon']:.5f}."
@@ -215,6 +216,14 @@ def answer(raw,s,rank,ctx):
     if any(difflib.SequenceMatcher(None,w,n).ratio()>=.82 for n in clean(cn).split()):query=re.sub(r'\b'+re.escape(w)+r"\b(?:['’]s)?",' ',query,flags=re.I)
   if byid:query=re.sub(r'\bBDA[- ]?\d+\b','',query,flags=re.I)
   ranked=rank(query,{m['id'] for m in pool},all_scores=True)
+  if ranked and ranked[0].get('category'):
+   from visual_search import response
+   out=response(ranked,focus)
+   if has('who|whose|which client') and out['photos']:
+    best=next(m for m in pool if m['id']==out['photos'][0]['id'])
+    ids=[k for k in [best.get('client'),*best.get('referenceClients',[])] if k in who] or list(next((t['interests'] for t in sites if t['id']==best['site']),{}))
+    out.update(clients=ids,text=out['text']+' Linked clients on first result: '+(', '.join(who[i]['name'] for i in ids if i in who) or 'none')+'.')
+   return out
   result=ranked
   if ranked and ranked[0]['score'] is not None:
    result=[r for r in ranked[:12] if r['score']>=ranked[0]['score']-.045]

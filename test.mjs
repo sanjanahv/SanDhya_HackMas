@@ -180,7 +180,7 @@ try {
     "Show me empty plots containing a large tree and a paved road",
   );
   await p.press("#query", "Enter");
-  await p.locator(".result").first().waitFor();
+  await p.locator(".result, .ff-empty").first().waitFor();
   let expected = await p
     .locator(".result img")
     .evaluateAll((list) => list.map((i) => i.src));
@@ -198,7 +198,7 @@ try {
     };
   });
   await title("Voice search");
-  await p.locator(".result").first().waitFor();
+  await p.locator(".result, .ff-empty").first().waitFor();
   assert.deepEqual(
     await p
       .locator(".result img")

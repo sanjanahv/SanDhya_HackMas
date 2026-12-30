@@ -7,6 +7,7 @@ import {
 import { checkAnswer } from "./checkAnswer";
 import { Waveform } from "./Waveform";
 import React, { useEffect, useState } from "react";
+import { Evidence, PhotoView } from "./PhotoEvidence";
 import { useModalFocus } from './useModalFocus';
 import { createRoot } from "react-dom/client";
 import {
@@ -104,7 +105,7 @@ function App() {
     if (m === "Client profile") remember({ id: r.id });
     if (m === "Property details") remember({ site: r.id, id: r.client });
     if (m === "Photograph")
-      remember({ photo: r.id, site: r.site, id: r.client });
+      remember({ photo: r.id, site: r.site, id: r.client, visualIds: [r.id] });
     set({ ...r });
     show(m);
     note("");
@@ -382,6 +383,7 @@ function App() {
           ...(id ? { id } : {}),
           ...(selected ? { site: selected } : {}),
           ...(photo ? { photo: photo.id } : {}),
+          ...(a.kind === 'visual' ? {visualIds: a.photos?.map((p) => p.id)} : {}),
           ...(a.kind === "history" && selected ? { sale: true } : {}),
         });
       }
@@ -909,11 +911,8 @@ function App() {
       case "Photograph":
         return (
           <>
-            <img
-              key={String(marked)}
-              className="full"
-              src={media(item, marked ? ".jpg" : "")}
-            />
+            <PhotoView photo={item} marked={marked} />
+            <Evidence photo={item} full />
             <div className="row">
               <button className="outline" onClick={() => mark(!marked)}>
                 {marked ? "View original" : "View watermark"}
@@ -1107,6 +1106,7 @@ function App() {
                   c.name.toLowerCase().includes(q.trim().toLowerCase()),
               )
               .map(clientRow)}
+            {!matches.length && <div className="ff-empty" role="status">Try fewer details or inspect similar images.</div>}
             {answer?.morePhotos?.length > 0 && (
               <button
                 className="outline"
@@ -1119,7 +1119,7 @@ function App() {
                   });
                 }}
               >
-                Show {answer.morePhotos.length} lower-ranked photos
+                Inspect {answer.morePhotos.length} lower-ranked photos · unverified
               </button>
             )}
             {matches.map((m) => {
@@ -1154,13 +1154,14 @@ function App() {
                       <small>
                         {m.score == null
                           ? "Record match"
-                          : "Nearest image · ranking score " +
+                          : m.category || "Nearest image · ranking score " +
                             m.score.toFixed(3)}
                       </small>
-                      {m.evidence && <small>{m.evidence.manualNotes ? 'Image ranking + manual landmark notes' : 'Image ranking'} · visual details unverified</small>}
+                      {m.evidence && !m.category && <small>{m.evidence.manualNotes ? 'Image ranking + manual landmark notes' : 'Image ranking'} · visual details unverified</small>}
                       {m.demoReference && <small>Fictional demo client interest · parcel link unverified</small>}
                     </div>
                   </button>
+                  <Evidence photo={m} />
                   <p>
                     {m.landmark && (
                       <>
@@ -1498,7 +1499,7 @@ function App() {
         <div className="job">
           <div className="row">
             <b>
-              Indexing · {Math.round(100 * (1 - jobs.pending / jobs.total))}%
+              {jobs.pending ? jobs.step || "Indexing" : jobs.failed ? "Processing finished with failures" : "Indexing complete"} · {Math.round(100 * (1 - jobs.pending / jobs.total))}%
             </b>
             {!jobs.pending && (
               <button onClick={() => progress(null)}>
@@ -1506,6 +1507,29 @@ function App() {
               </button>
             )}
           </div>
+          {!jobs.pending && jobs.failedKeys?.length > 0 && (
+            <button className="outline" onClick={async () => {
+              const remaining = [...jobs.failedKeys];
+              const key = remaining.shift();
+              progress({...jobs, pending: 1, failed: jobs.failed - 1, step: "Retrying"});
+              try {
+                await api("job/" + key + "/retry", {});
+                let status = "pending";
+                while (status === "pending") {
+                  await new Promise(resolve => setTimeout(resolve, 600));
+                  status = await api("job/" + key);
+                }
+                if (status === "failed") throw Error("Indexing failed. Original retained.");
+                progress({...jobs, failedKeys: remaining, failed: jobs.failed - 1,
+                  indexed: jobs.indexed + Number(status === "indexed"),
+                  duplicates: jobs.duplicates + Number(status === "duplicate")});
+                await refresh();
+              } catch (err) {
+                progress(jobs);
+                note(err.message);
+              }
+            }}>Retry failed image</button>
+          )}
           <progress value={jobs.total - jobs.pending} max={jobs.total} />
           <small>
             {jobs.total} total · {jobs.indexed} indexed · {jobs.pending} pending
@@ -1548,7 +1572,7 @@ function App() {
       )}
       {(pending || msg) && (
           <button className="toast" role="status" aria-live="polite" onClick={() => note("")}>
-          {pending || msg} <X />
+          {pending && <span className="ff-skeleton" />} {pending || msg} <X />
         </button>
       )}
     </>

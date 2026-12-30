@@ -18,6 +18,10 @@ def constrained(q, s, answer, rank, ctx):
     """Return None only when the existing interpreter can retain the scope."""
     if re.search(r'\b(legal|registered owner|title deed|ownership history)\b', q):
         return reply('Legal ownership is not recorded. CRM assignments and sale confirmations are not legal title evidence.', 'unavailable')
+    if 'project' in q and not s.get('projects') and 'meeting' not in q:
+        return None  # project_answer reports the missing ledger before parsing dates
+    if re.search(r'\b(?:photos?|photographs?|images?|pictures?|(?:plot|property|site)s? (?:with|where|opposite|containing)|show plots with)\b',q) and not re.search(r'\b(?:meeting|appointment|sales?|status)\b',q):
+        return None
     if re.search(r'\b(free|availability|available slots?|free slots?)\b', q) and re.search(r'\b(calendar|time|slot|tomorrow|today|morning|afternoon|evening)\b', q):
         return reply('Availability needs verified event durations and working hours. Open the calendar to review a time.', 'clarify')
     if re.search(r'\b(between|since|before|after|quarter|year|past \d+|last (?:\d+|two|three|four|five|six|seven|eight|nine|ten) (?:days|weeks|months))\b', q) and not re.search(r'\b(photo|image|picture)\b',q):

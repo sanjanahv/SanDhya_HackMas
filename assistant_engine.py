@@ -105,7 +105,8 @@ def verify(result,s):
 
 def run(raw,s,rank,ctx,options,root):
     q=clean(raw)
-    result=contextual(q,s,ctx)
+    from visual_search import followup
+    result=followup(q,ctx,s,rank) or contextual(q,s,ctx)
     method='Local'
     notice=''
     if result is None:
@@ -135,6 +136,8 @@ def run(raw,s,rank,ctx,options,root):
     if result['kind']=='visual' and cloud.ready() and options.get('vision') is True and result.get('photos') and result['photos'][0].get('score') is not None:
         try:
             allrows=result['photos']+result.get('morePhotos',[])
+            if result.get('calibrated') is False:
+                allrows=[r for r in allrows if r.get('category')!='No reliable match']
             lookup={m['id']:m for m in s['photos']}
             pool=[lookup[r['id']] for r in allrows[:8]]
             ids=cloud.vision(raw,pool,root)

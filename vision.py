@@ -16,7 +16,8 @@ clip=LazySession('vision_model_quantized')
 text=LazySession('text_model_quantized')
 det=LazySession('detr')
 INDEX_VERSION='clip-vit-b32-five-crops-v1'
-labels=json.load(open('models/detr.json'))['id2label']
+with open('models/detr.json',encoding='utf8') as label_file:
+ labels=json.load(label_file)['id2label']
 tok=Tokenizer.from_file('models/tokenizer.json')
 tok.enable_truncation(max_length=77)
 def norm(v):return v/np.linalg.norm(v)

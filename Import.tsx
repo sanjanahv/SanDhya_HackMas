@@ -216,8 +216,11 @@ export default function Import({
       indexed = 0,
       failed = 0,
       duplicates = 0;
-    const updateProgress = () =>
+    const failedKeys: string[] = [];
+    const updateProgress = (step = "Queued") =>
       progress({
+        step,
+        failedKeys: [...failedKeys],
         total,
         indexed,
         failed,
@@ -231,11 +234,13 @@ export default function Import({
           r = "pending";
         while (r === "pending") {
           await wait(500);
-          r = await api("job/" + key);
+          const state = await api("job/" + key + "?detail=true");
+          r = state.status;
+          updateProgress(state.step);
         }
         if (r === "indexed") indexed++;
         else if (r === "duplicate") duplicates++;
-        else failed++;
+        else { failed++; failedKeys.push(key); }
       } catch {
         failed++;
       }

@@ -4,6 +4,7 @@ import store
 from fastapi import HTTPException
 pool=concurrent.futures.ThreadPoolExecutor(1)
 tasks={}
+steps={}
 guard=threading.RLock()
 staging=store.root/'staging'
 staging.mkdir(exist_ok=True)
@@ -16,12 +17,16 @@ def run(key):
         if not row or row[2] not in ('pending','interrupted'):return False
         store.db.execute("UPDATE upload_jobs SET status='running',updated=? WHERE id=?",(time.time(),key))
     path=staging/(key+'.upload')
+    token=store.report_step.set(lambda text:steps.update({key:text}))
     try:
         result=store.process(path.read_bytes(),json.loads(row[1]))
         status='indexed' if result else 'duplicate'
         error=''
     except Exception:
         result=False;status='failed';error='Indexing failed. Original retained; inspect model and image availability.'
+    finally:
+        store.report_step.reset(token)
+        steps.pop(key,None)
     with store.lock,store.db:
         store.db.execute('UPDATE upload_jobs SET status=?,error=?,updated=? WHERE id=?',(status,error,time.time(),key))
     if status in ('indexed','duplicate'):path.unlink(missing_ok=True)

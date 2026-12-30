@@ -26,7 +26,7 @@ def get():
   for row in s[group]:row.setdefault('revision',0)
  for c in s['clients']:c['stage']=stage(s,c['id'])
  with lock:
-  metadata=[json.loads(x) for x, in db.execute("select json_remove(meta,'$.regions') from photos order by rowid desc")]
+  metadata=[with_features(json.loads(x)) for x, in db.execute("select json_remove(meta,'$.regions') from photos order by rowid desc")]
  with lock:s.update(projects=ledger.records(db),assistantVersion=5,cloudReady=openai_tools.ready(),cloudStatus='Configured; live service not verified' if openai_tools.ready() else 'Not configured',deploymentMode=os.getenv('FLOW_MODE','demo'))
  return dict(**s,photos=metadata,google=os.getenv('GOOGLE_CLIENT_ID',''),maps=os.getenv('GOOGLE_MAPS_BROWSER_KEY',''))
 @app.post('/api/change')
@@ -172,6 +172,7 @@ def add(file:UploadFile,info:str=Form()):
  try:
   m=json.loads(info)
   checked=inspect(raw)
+  m={k:v for k,v in m.items() if k in ('id','site','client','notes','lat','lon','accuracy','origin','date','address','landmark','manual')}
   if not isinstance(m,dict) or not all(k in m for k in ('id','site','client')):raise ValueError()
  except Exception:raise HTTPException(422,'Invalid image or metadata')
  if len(raw)>30000000 or hashlib.sha256(raw).hexdigest()!=m['id']:raise HTTPException(400,'File changed')
@@ -185,8 +186,9 @@ def add(file:UploadFile,info:str=Form()):
  if not m.get('address'):m['address']=(address(m['lat'],m['lon']) if m.get('lat') is not None else '') or (t['name'] if t else 'Location unverified')
  return jobs.submit(raw,m)
 @app.get('/api/job/{key}')
-def job(key:str):
- return jobs.status(key)
+def job(key:str,detail:bool=False):
+ status=jobs.status(key)
+ return dict(status=status,step=jobs.steps.get(key,status)) if detail else status
 @app.post('/api/job/{key}/retry')
 def retry_job(key:str):return jobs.retry(key)
 @app.post('/api/landmark')
@@ -234,7 +236,7 @@ def landmark_score(term,note):
  weak={'white','black','red','blue','green','yellow','building','tree','house','road','large','tall','small'}
  return (.025 if shared<=weak else .085)*len(shared)/len(wanted)
 
-def rank_photos(q,allowed=None,use_notes=True,all_scores=False):
+def rank_photos(q,allowed=None,use_notes=True,all_scores=False,legacy=False):
  s=state()
  q=q.lower().strip()
  photos=[(m,v) for m,v in rows() if allowed is None or m['id'] in allowed]
@@ -282,6 +284,13 @@ def rank_photos(q,allowed=None,use_notes=True,all_scores=False):
   if word in q:
    keep(lambda m,t:m.get('lat') is not None and ((abs(m['lat']-12.97)<.03 and abs(m['lon']-77.513)<.03) if word=='nagarbhavi' else (12.65<m['lat']<13.4 and 77.25<m['lon']<77.95)))
    q=q.replace(word,'')
+ if not photos:return []
+ if not legacy and os.getenv('FLOW_VISUAL_V3','1')=='1':
+  from visual_search import rank
+  try:ranked=rank(q,photos,use_notes)
+  except ValueError as e:raise HTTPException(422,'Check the visual query or index shape') from e
+  if all_scores or not ranked or ranked[0]['score'] is None:return ranked
+  return ranked[:12]
  q=re.sub(r"\b(show|find|me|who|whose|which|was|is|client|associated|with|plots?|images?|one|beside|linked|to|remember|recall|seeing|there|where|had|seen|could|look|up|pull|showing|shows|featuring|vacant|land|lot|by|can|you|i|saw|landmarks?|the|site[s]?|property|properties|all|that|has|containing|contains|photos?|photographs?|pictures?|of|a|an|in|near|for|my|please|having|next to)\b|'s|[?.!]"," ",q)
  # Keep paired colours together when they describe a shared object.
  hue='black|white|red|orange|blue|green|yellow|brown|gray|grey|pink|purple'

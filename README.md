@@ -1,5 +1,14 @@
 # FlowFiles Real Estate
 
+## V3.0 Phase 1
+
+Read the [implementation and benchmark report](docs/PHASE1.md) and [checkpoint log](PHASE1_PROGRESS.md).
+Use the existing D drive environment and local model setup below. From a Command Prompt in the project root run
+`call D-env.cmd`, `npm ci --prefix ocr --ignore-scripts --no-audit --no-fund` and `npm run build`.
+New photos receive local observations automatically. Follow the copy-only migration in the report for an existing gallery.
+OCR works offline after installation. The three evidence labels are provisional and do not represent calibrated probabilities.
+The original ranking is available with `FLOW_VISUAL_V3=0`. The cloud budget stays opt-in.
+
 ## Audit hardening work
 
 The canonical development copy is `D:/FlowFiles-Merged`. See
@@ -8,8 +17,7 @@ The canonical development copy is `D:/FlowFiles-Merged`. See
 [independent evaluation protocol](docs/EVALUATION.md).
 
 Run `python -m unittest discover -s tests -v`, `npm run typecheck` and
-`npm run build` before sharing changes. Visual search returns nearest images
-for inspection, with no calibrated confident-match claim. Cloud calls require
+`npm run build` before sharing changes. Visual search separates evidence-backed candidates from optional neighbours. Cloud calls require
 an explicit daily request cap. Demo login is a local workspace identity;
 production API access requires configured OIDC authentication.
 
