@@ -67,3 +67,12 @@
 @media(prefers-reduced-motion:reduce){
   .vx .wave i, .vx .listener strong:before {transition:none; animation:none}
 }
+
+[data-theme=dark] .vx.vxDock, [data-theme=dark] .vx.vx .vxWords,
+[data-theme=dark] .vx.vx button, [data-theme=dark] .vx .vxSettings select,
+[data-theme=dark] .vx textarea {background:#103541!important;color:#efffff!important;border-color:#41737b!important}
+[data-theme=dark] .vx.vx button.vxGo,[data-theme=dark] .vx.vx button:hover {background:#076b61!important}
+[data-theme=dark] .vx.vx .wave > div {color:#65ddc9}
+.assistantPanel .vx .vxTitle>svg {display:none}
+.assistantPanel .vx.vx button {padding-inline:7px}
+.assistantPanel .vx .vxPair {grid-template-columns:1fr}

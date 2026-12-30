@@ -11,6 +11,12 @@ from relationships import decide,stage
 import re,requests,concurrent.futures,uuid,numpy as np
 import vision
 app=FastAPI()
+import calendar_api
+from calendar_api import owner
+calendar_api.install()
+app.include_router(calendar_api.router)
+import business_api
+app.include_router(business_api.router)
 from security import AccessMiddleware
 app.add_middleware(AccessMiddleware)
 app.add_middleware(CORSMiddleware,allow_origins=['https://localhost','capacitor://localhost'],allow_methods=['GET','POST'],allow_headers=['Content-Type','X-Flow-Voice-Consent'])
@@ -25,6 +31,10 @@ def get():
  s=state()
  for group in ('clients','sites','meetings'):
   for row in s[group]:row.setdefault('revision',0)
+ for e in s['meetings']:
+  if (e.get('googleId') or e.get('syncStatus')) and not calendar_api.owns(e['id']):
+   for field in ('googleId','calendarId','updated','link','remoteStatus','lastSyncedAt','recurringEventId'):e.pop(field,None)
+   e['syncStatus']='Managed by another user'
  for c in s['clients']:c['stage']=stage(s,c['id'])
  with lock:
   metadata=[with_features(json.loads(x)) for x, in db.execute("select json_remove(meta,'$.regions') from photos order by rowid desc")]
@@ -44,12 +54,21 @@ def _change(body):
   s=state()
   from contracts import validate_change
   original,merged=validate_change(body,s)
+  if body['kind']=='meetings' and original and (original.get('googleId') or original.get('syncStatus')) and not calendar_api.owns(original['id']):
+   raise HTTPException(403,'Only the linked calendar owner can modify this appointment.')
   kind=body['kind']
   r=merged.copy()
   if kind not in ('clients','sites','meetings'):raise HTTPException(400,'Unknown record')
   a=s[kind]
   r.pop('stage',None)
   before=next((x.copy() for x in a if x['id']==r['id']),None)
+  if kind=='meetings' and not body.get('delete') and not r.get('completed') and (not before or any(before.get(k)!=r.get(k) for k in ('time','end'))):
+   import calendar_service
+   events,_=calendar_api.calendar_events(s)
+   span=calendar_service.interval(r)
+   p=calendar_api.policy()
+   if (calendar_service.conflicts(events,*span,skip=r['id'],buffer=p['buffer']) or calendar_service.outside_policy(span,p)) and not body.get('conflictReviewed'):
+    raise HTTPException(409,'This time overlaps a recorded appointment. Review the calendar and confirm the conflict explicitly.')
   if kind=='meetings':
    target=next((t for t in s['sites'] if t['id']==r.get('site')),None)
    if not target or not any(c['id']==r.get('client') for c in s['clients']):raise HTTPException(400,'Choose a site and client')
@@ -102,31 +121,41 @@ def _change(body):
    current=next(x for x in a if x['id']==r['id'])
    current['revision']=(original or {}).get('revision',0)+1
   if kind=='meetings' and body.get('sync'):
-   if not body.get('delete'):current['syncStatus']='Pending'
+   r['calendarId']=(before or {}).get('calendarId') or ('primary' if (before or {}).get('googleId') else body.get('syncCalendar','primary'))
+   if not body.get('delete'):current.update(syncStatus='Pending',calendarId=r['calendarId'])
+   db.execute('INSERT OR IGNORE INTO calendar_owners VALUES(?,?)',(r['id'],owner()))
+   if not calendar_api.owns(r['id']):raise HTTPException(403,'This calendar mapping belongs to another user.')
    payload=dict(row=r,remove=body.get('delete',False))
-   db.execute('INSERT INTO calendar_sync VALUES(?,?,?,?)',(uuid.uuid4().hex,json.dumps(payload),'pending',dt.datetime.now(ledger.IST).isoformat()))
+   db.execute('INSERT INTO calendar_sync(id,payload,status,created,owner) VALUES(?,?,?,?,?)',(uuid.uuid4().hex,json.dumps(payload),'pending',dt.datetime.now(ledger.IST).isoformat(),owner()))
   save(s)
   return get()
 
 @app.get('/api/calendar-sync')
 def pending_sync():
  with lock:
-  return [dict(id=k,**json.loads(payload)) for k,payload in db.execute("SELECT id,payload FROM calendar_sync WHERE status='pending' ORDER BY created LIMIT 50")]
+  return [dict(id=k,**json.loads(payload)) for k,payload in db.execute("SELECT id,payload FROM calendar_sync WHERE status='pending' AND owner=? ORDER BY created LIMIT 50",(owner(),))]
 
 @app.post('/api/calendar-sync')
 def acknowledge_sync(body:dict):
- if set(body)!={'id','googleId'} or not isinstance(body['id'],str) or not isinstance(body['googleId'],str):raise HTTPException(422,'Invalid sync receipt')
+ if (set(body)-{'id','googleId','updated'} or not {'id','googleId'}<=set(body)) or not isinstance(body['id'],str) or not isinstance(body['googleId'],str):raise HTTPException(422,'Invalid sync receipt')
  with lock,db:
-  row=db.execute("SELECT payload FROM calendar_sync WHERE id=? AND status='pending'",(body['id'],)).fetchone()
+  row=db.execute("SELECT payload FROM calendar_sync WHERE id=? AND status='pending' AND owner=?",(body['id'],owner())).fetchone()
   if not row:raise HTTPException(404,'Sync operation not found')
   payload=json.loads(row[0]);s=state()
   expected=payload['row'].get('googleId') or ('ff'+payload['row']['id'].encode().hex())
   if not payload['remove'] and body['googleId']!=expected:raise HTTPException(422,'Unexpected remote event ID')
   event=next((e for e in s['meetings'] if e['id']==payload['row']['id']),None)
   if event and not payload['remove']:
-   remaining=[json.loads(p) for k,p in db.execute("SELECT id,payload FROM calendar_sync WHERE status='pending' AND id!=?",(body['id'],))]
+   remaining=[json.loads(p) for k,p in db.execute("SELECT id,payload FROM calendar_sync WHERE status='pending' AND id!=? AND owner=?",(body['id'],owner()))]
    newer=any(p['row']['id']==event['id'] for p in remaining)
+   event['calendarId']=payload['row'].get('calendarId','primary');event['lastSyncedAt']=local_now().isoformat(timespec='seconds')
+   if isinstance(body.get('updated'),str):event['updated']=body['updated']
    event['googleId']=body['googleId'];event['syncStatus']='Pending' if newer else 'Synchronized';event['revision']=event.get('revision',0)+1
+   for pending_id,pending_payload in db.execute("SELECT id,payload FROM calendar_sync WHERE status='pending' AND id!=? AND owner=?",(body['id'],owner())).fetchall():
+    pending=json.loads(pending_payload)
+    if pending['row']['id']==event['id']:
+     pending['row'].update(googleId=body['googleId'],calendarId=event['calendarId'],updated=event.get('updated'))
+     db.execute('UPDATE calendar_sync SET payload=? WHERE id=?',(json.dumps(pending),pending_id))
    db.execute('update state set content=?',(json.dumps(s),))
   db.execute("UPDATE calendar_sync SET status='done' WHERE id=?",(body['id'],))
  return get()
@@ -380,7 +409,7 @@ def ask(body:dict):
  google=body.get('google')
  if google:
   try:
-   if not isinstance(google,dict) or set(google)!={'from','until','events'} or not isinstance(google['events'],list) or len(google['events'])>2000:raise ValueError()
+   if not isinstance(google,dict) or (set(google)-{'from','until','events','calendarId'} or not {'from','until','events'}<=set(google)) or not isinstance(google['events'],list) or len(google['events'])>2000:raise ValueError()
    start,end=dt.date.fromisoformat(google['from']),dt.date.fromisoformat(google['until'])
    if not 0<(end-start).days<=736:raise ValueError()
    ids=set()
@@ -392,7 +421,7 @@ def ask(body:dict):
     if event['site'] and not any(t['id']==event['site'] for t in s['sites']):raise ValueError()
   except (ValueError,TypeError,KeyError):raise HTTPException(422,'Invalid browser calendar window')
   # De-duplicate synced events, including ones moved or removed remotely.
-  s['meetings']=[e for e in s['meetings'] if not e.get('googleId') or (not google['from']<=e['time'][:10]<=google['until'] and not any(g.get('googleId')==e['googleId'] for g in google['events']))]+google['events']
+  s['meetings']=[e for e in s['meetings'] if not e.get('googleId') or e.get('calendarId','primary')!=google.get('calendarId','primary') or (not google['from']<=e['time'][:10]<=google['until'] and not any(g.get('googleId')==e['googleId'] for g in google['events']))]+google['events']
   s['googleLive']=True
  ctx=body.get('context') or {}
  if type(ctx.get('voice',False)) is not bool or ctx.get('responseLanguage','auto') not in ('auto','en','kn','hi'):raise HTTPException(422,'Invalid voice settings')

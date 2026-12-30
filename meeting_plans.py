@@ -66,19 +66,17 @@ def snapshot(s):
     return hashlib.sha256(json.dumps(subset,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
 
 def conflicts(when,end,events,skip=None):
-    for row in events:
-        if row.get('id')==skip or row.get('completed'):continue
-        start=parse_iso(row.get('time'))
-        if not start:continue
-        stop=parse_iso(row.get('end')) or start+dt.timedelta(hours=24 if row.get('allDay') else 1)
-        if when<stop and start<end:return True
-    return False
+    import calendar_api,calendar_service
+    return bool(calendar_service.conflicts(events,when,end,skip,calendar_api.policy()['buffer']))
 
 def plan(q,s,m,clients,sites,move=False,language='en'):
     def clarify(text,**kw):
         return dict(kind='clarify',text=text,**kw)
     now=local_now()
     prior=m.slots
+    length=re.search(r'\b(\d{1,3})\s*(minutes?|mins?|hours?)\b',q)
+    requested=(int(length[1])*(60 if length[2].startswith('hour') else 1)) if length else (60 if re.search(r'\b(?:an?|one) hour\b',q) else 30 if 'half an hour' in q else prior.get('duration'))
+    if requested is not None and (requested<15 or requested>240 or requested%15):return clarify('Choose a duration from 15 to 240 minutes in 15-minute steps.')
     date=window(q)
     hour=clock(q)
     if date and (date.stop-date.start!=dt.timedelta(days=1) or date.start.time()!=dt.time()):
@@ -88,7 +86,7 @@ def plan(q,s,m,clients,sites,move=False,language='en'):
     selected=[c['id'] for c in clients] or prior.get('clients',[])
     if not sites:sites=prior.get('sites',[])
     m.pending={}
-    m.slots=dict(date=when,time=hour,clients=selected,sites=sites,move=move)
+    m.slots=dict(date=when,time=hour,clients=selected,sites=sites,move=move,duration=requested)
     if not selected or not when or not hour:
         missing=[x for x,v in [('the client',selected),('the date',when),('a time with AM or PM',hour)] if not v]
         return clarify('Please specify '+' and '.join(missing)+'. Nothing has been saved.')
@@ -131,7 +129,10 @@ def plan(q,s,m,clients,sites,move=False,language='en'):
             site=choices[0]
         if not any(t['id']==site and cid in t['interests'] for t in s['sites']):
             return clarify('Select an existing linked client and property. No relationship was changed.')
+        if requested is not None:duration=dt.timedelta(minutes=requested)
         end=start+duration
+        import calendar_api,calendar_service
+        if calendar_service.outside_policy((start,end),calendar_api.policy()):return clarify('That interval is outside configured working time. Review the calendar settings or choose a different slot.')
         if conflicts(start,end,s['meetings'],existing['id'] if existing else None):
             return clarify('A recorded appointment overlaps that time. Choose a different slot.')
         item=dict(client=cid,site=site,time=start.isoformat(timespec='minutes'),end=end.isoformat(timespec='minutes'),
@@ -160,11 +161,28 @@ def decide(body:Decision):
         with store.db:
             store.db.execute('BEGIN IMMEDIATE')
             s=store.state()
-            if pending['version']!=snapshot(s):
+            import server
+            if pending['version']!=snapshot(server.get()):
                 raise HTTPException(409,'The records changed. Please prepare a new preview.')
+            if pending.get('operation')=='complete':
+                item=pending['items'][0]
+                server._change(dict(kind='meetings',row=dict(id=item['id'],revision=item.get('revision',0)),complete=pending['outcome']))
+                return dict(text='Recorded outcome: '+pending['outcome'],ids=[item['id']])
+            if pending.get('operation')=='cancel':
+                ids={p['id'] for p in pending['items']}
+                for event in s['meetings']:
+                    if event['id'] in ids:
+                        if event.get('completed') or event.get('googleId') or event.get('syncStatus'):raise HTTPException(409,'This meeting must be reviewed in the calendar.')
+                        s['calendarChanges'].insert(0,{**event,'action':'Deleted','at':local_now().isoformat(timespec='seconds'),'previous':event['time']})
+                s['meetings']=[e for e in s['meetings'] if e['id'] not in ids]
+                store.db.execute('UPDATE state SET content=? WHERE id=1',(json.dumps(s),))
+                m.previous={'events':[]}
+                return dict(text='Cancelled the selected local meeting. No external calendar was changed.',ids=list(ids))
             for item in pending['items']:
                 start=parse_iso(item['time'])
-                if start<=local_now() or conflicts(start,parse_iso(item['end']),s['meetings'],item['id']):
+                import calendar_api,calendar_service
+                events,_=calendar_api.calendar_events(s)
+                if start<=local_now() or calendar_service.outside_policy((start,parse_iso(item['end'])),calendar_api.policy()) or conflicts(start,parse_iso(item['end']),events,item['id']):
                     raise HTTPException(409,'Time unavailable. Review the calendar.')
                 old=next((e for e in s['meetings'] if e['id']==item['id']),None)
                 if bool(old)!=pending['move']:
@@ -180,5 +198,6 @@ def decide(body:Decision):
             actual={r['id']:r for r in store.state()['meetings']}
             if any(not p.items()<=actual[p['id']].items() for p in pending['items']):
                 raise HTTPException(409,'Verification failed. Changes rolled back.')
+        m.previous={'events':[p['id'] for p in pending['items']]}
         return dict(text=f"Saved {len(pending['items'])} local meeting(s). No external messages or events sent.",
                     ids=[p['id'] for p in pending['items']])

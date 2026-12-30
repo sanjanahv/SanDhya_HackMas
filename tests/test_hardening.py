@@ -61,6 +61,46 @@ class Hardening(unittest.TestCase):
   before=server.state()
   self.client.post('/api/change',json=dict(kind='clients',row={'id':'invalid','name':''}))
   self.assertEqual(server.state(),before)
+ def test_confirmed_outcome(self):
+  import meeting_plans as plans,calendar_conversation as chat
+  thread='d'*32
+  state=server.get()
+  t=next(t for t in state['sites'] if t.get('client') and t['status']=='Reserved')
+  row=dict(id='outcome-test',client=t['client'],site=t['id'],title='Visit',time='2001-06-05T10:00')
+  server.change(dict(kind='meetings',row=row,conflictReviewed=True))
+  raw=server.state()
+  raw['meetings']=[e for e in raw['meetings'] if e['id']==row['id']]
+  server.save(raw)
+  result=chat.route('complete last meeting as confirmed',server.get(),plans.session(thread),True)
+  decision=plans.Decision(thread=thread,token=result['preview']['token'],decision='confirm')
+  self.assertFalse(server.state()['meetings'][0].get('completed'))
+  plans.decide(decision)
+  self.assertEqual(server.state()['meetings'][0]['outcome'],'Confirmed')
+  with self.assertRaises(server.HTTPException):plans.decide(decision)
+ def test_provider_scope(self):
+  import calendar_api as cal
+  from meeting_plans import principal
+  token=principal.set('ownerA')
+  self.addCleanup(principal.reset,token)
+  state=server.get()
+  row=dict(id='private-sync',client=state['clients'][0]['id'],site=state['sites'][0]['id'],title='Visit',time='2033-06-05T10:00')
+  server.change(dict(kind='meetings',row=row,sync=True,conflictReviewed=True))
+  operation=server.pending_sync()[0]
+  remote=dict(row,id='external',googleId='xyz',title='Personal event')
+  cal.refresh(cal.CalendarWindow(start='2033-06-01',until='2033-07-01',events=[remote]))
+  with server.lock:
+   second=principal.set('ownerB')
+   try:
+    self.assertEqual(server.pending_sync(),[])
+    self.assertEqual(cal.sync_status()['pending'],0)
+    self.assertIsNone(cal.calendar_events(server.get())[1])
+    cal.disconnect()
+    for fn in (lambda:server.acknowledge_sync(dict(id=operation['id'],googleId='xyz')),lambda:cal.sync_failure(cal.SyncFailure(id=operation['id'],error='test')),lambda:server.change(dict(kind='meetings',row=dict(row,revision=1),delete=True))):
+     with self.assertRaises(server.HTTPException) as err:fn()
+     self.assertIn(err.exception.status_code,(403,404))
+   finally:principal.reset(second)
+  self.assertIsNotNone(cal.calendar_events(server.get())[1])
+  cal.disconnect()
  def test_calendar_operation_survives_local_save(self):
   e=dict(id='sync-test',client='0',site=server.get()['sites'][0]['id'],title='Visit',time='2027-01-03T12:00')
   server.change(dict(kind='meetings',row=e,sync=True))
@@ -170,3 +210,25 @@ class Hardening(unittest.TestCase):
   with self.assertRaises(ValueError):maintenance.restore(backup,Path(_sandbox.name)/'bad-restore')
 
 if __name__=='__main__':unittest.main()
+
+class ReportIntegration(unittest.TestCase):
+ def test_privacy_and_trends(self):
+  import business_api as b
+  today=b.local_now().date()
+  location=server.get()['sites'][0]['name']
+  with self.assertRaises(server.HTTPException):b.record_request(b.RequestCount(location=location,tags=['personal note']))
+  for tags in [list(b.FEATURES[:2]),list(reversed(b.FEATURES[:2]))]:
+   b.record_request(b.RequestCount(location=location,tags=tags))
+  r=b.dashboard(start=today,end=today,location=location)
+  self.assertEqual(r['requests']['Features'][b.FEATURES[0]],2)
+  self.assertEqual(len(r['demand']),1)
+  self.assertFalse(b.dashboard(end=today-b.dt.timedelta(days=1))['demand'])
+  self.assertIsNone(b.dashboard(start=today,end=today,location='missing')['comparison']['Dated sales']['growth'])
+  with server.db:server.db.execute('DELETE FROM demand_counts')
+ def test_reports(self):
+  import business_api,io,openpyxl
+  r=business_api.dashboard()
+  self.assertEqual(len(r['inventory']),len(server.get()['sites']))
+  b=openpyxl.load_workbook(io.BytesIO(business_api.dashboard(export='xlsx').body))
+  self.assertEqual(b['inventory'].max_row,len(r['inventory'])+1)
+  self.assertTrue(business_api.dashboard(export='pdf').body.startswith(b'%PDF'))

@@ -444,7 +444,11 @@ def run(raw,s,rank,ctx,options,root):
         # Any newer turn invalidates the old approval capability. Editing keeps only the slots.
         m.pending={}
         try:
-            result=route(q,s,m,rank,ctx,options,root)
+            import calendar_conversation
+            discard_preview=(re.search(r'\b(?:discard|cancel|stop)\b',q) and
+                             re.search(r'\b(?:plan|preview|proposal|proposed)\b',q))
+            result=None if discard_preview else calendar_conversation.route(q,s,m,bool(ctx.get('thread')))
+            if not result:result=route(q,s,m,rank,ctx,options,root)
         except IndexError:
             if ctx.get('voice'):
                 m.previous={};m.revisions={};m.voice_selection={}

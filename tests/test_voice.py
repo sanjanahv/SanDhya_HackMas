@@ -113,6 +113,10 @@ class VoiceTests(unittest.TestCase):
         ctx={'voice':True,'thread':uuid.uuid4().hex}
         def ask(q):return server.ask(dict(q=q,context=ctx))
         before=server.db.total_changes
+        self.assertEqual(ask('Am I free tomorrow at quarter past two pm?')['kind'],'clarify')
+        slots=ask('Find a free 45 minute slot tomorrow at quarter past two pm')['availability']
+        self.assertEqual([slot['time'][11:16] for slot in slots],['14:15'])
+        self.assertFalse(ask('Find a free 30 minute slot tomorrow at four pm')['availability'])
         group=ask('List all available sites')['sites']
         self.assertEqual(len(group),2)
         self.assertEqual(ask('Show the second one')['sites'],group[1:])
@@ -157,7 +161,11 @@ class VoiceTests(unittest.TestCase):
             self.assertIn(record['meetings'][0]['time'],ask(query)['text'])
             self.assertTrue(ask('Client named Zivano Tetrin')['missingClient'])
             before=server.db.total_changes
-            preview=ask('Arrange a meeting with '+name+' tomorrow at half past five pm')
-            self.assertEqual(preview['preview']['time'],'2033-01-02T17:30')
+            late=ask('Arrange a meeting with '+name+' tomorrow at half past five pm')
+            self.assertEqual(late['kind'],'clarify')
+            self.assertIn('working time',late['text'])
+            preview=ask('Arrange a meeting with '+name+' tomorrow at half past three pm')
+            self.assertEqual(preview['preview']['time'],'2033-01-02T15:30')
+            self.assertTrue(ask('Cancel the proposed meeting')['cancelled'])
             self.assertFalse(ask('Confirm it twice').get('preview'))
             self.assertEqual(before,server.db.total_changes)

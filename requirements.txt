@@ -42,3 +42,6 @@ shapely==2.2.0
 piper-tts==1.9.2
 pathvalidate==3.3.1
 PyJWT[crypto]==2.10.1
+
+openpyxl==3.1.5
+reportlab==4.4.10

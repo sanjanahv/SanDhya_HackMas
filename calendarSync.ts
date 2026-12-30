@@ -21,29 +21,40 @@ export function calendarPayload(event: any): any {
     start: { dateTime: event.time, timeZone: zone },
     end: { dateTime: event.end || addMinutes(event.time,60), timeZone: zone },
   };
-  return { summary: event.title + ' · ' + event.site, description: event.notes,
+  return { summary: event.title + ' · ' + event.site, description: event.notes,location:event.location||'',
+    ...(event.providerMinutes!=null&&event.providerMinutes!==''?{reminders:{useDefault:false,overrides:[{method:'popup',minutes:Number(event.providerMinutes)}]}}:{}),
     extendedProperties: { private: { flowClient: event.client, flowSite: event.site } }, ...dates };
 }
 
 export async function synchronizeEvent(event: any, remove: boolean, token: string, transport: typeof fetch = fetch) {
   const id = calendarId(event);
-  const base = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
+  const base = 'https://www.googleapis.com/calendar/v3/calendars/'+encodeURIComponent(event.calendarId||'primary')+'/events';
   const headers = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' };
+  // Provider preconditions protect changes made after the last explicit refresh.
+  if(event.googleId){
+    const current=await transport(base+'/'+encodeURIComponent(id),{headers,signal:AbortSignal.timeout(15000)});
+    if(remove&&[404,410].includes(current.status))return {};
+    if(!current.ok)throw Error('Remote event unavailable. Refresh and review before retrying.');
+    const remote=await current.json();
+    if(!event.updated||remote.updated!==event.updated)throw Error('Remote event changed. Refresh and resolve the calendar conflict before retrying.');
+    if(remote.etag)headers['If-Match']=remote.etag;
+  }
   const payload = calendarPayload(event);
   const update = () => transport(base+'/'+encodeURIComponent(id), {
     method: 'PATCH', headers, signal: AbortSignal.timeout(15000), body: JSON.stringify(payload),
   });
-  const response = remove ? await transport(base+'/'+encodeURIComponent(id), {
+  let response = remove ? await transport(base+'/'+encodeURIComponent(id), {
     method: 'DELETE', headers, signal: AbortSignal.timeout(15000),
   }) : await update();
   if (remove && (response.ok || [404,410].includes(response.status))) return;
   if (!remove && response.status===404 && !event.googleId) {
     const created = await transport(base, { method: 'POST', headers, signal: AbortSignal.timeout(15000),
       body: JSON.stringify({id,...payload}) });
-    if (!created.ok && (created.status!==409 || !(await update()).ok))
-      throw Error('Calendar sync is pending. Reconnect and retry.');
+    response=created.status===409?await update():created;
+    if (!response.ok)throw Error('Calendar sync is pending. Reconnect and retry.');
   } else if (!response.ok) {
     throw Error('Calendar sync is pending. Local changes are saved.');
   }
   if (!remove) event.googleId=id;
+  return response.ok&&!remove&&typeof response.json==='function'?await response.json().catch(()=>({})):{};
 }

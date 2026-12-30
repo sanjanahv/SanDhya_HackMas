@@ -322,6 +322,18 @@ try {
   await button("Type").click();
   await search("How many clients are there?",/clients/i);
   await close();
+  await page.locator(".workTools button").first().click();
+  const rail=page.locator(".assistantPanel");
+  await rail.waitFor();
+  await rail.getByLabel("Microphone").click();
+  await speak("How many clients do we have?");
+  await stage("Review");
+  await button("Send question").click();
+  await rail.locator(".answerBox h3").filter({hasText:/clients/i}).waitFor();
+  assert.equal(await page.locator(".vx").count(),1);
+  await capture("16-Sidebar");
+  await button("Return to calendar").click();
+  await released();
   assert.equal(await page.evaluate(()=>window.overlap),0);
   assert.deepEqual(errors,[]);
   console.log("PASS",JSON.stringify({asks,partials,finals,log,overlap:0}));

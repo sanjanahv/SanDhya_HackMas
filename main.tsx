@@ -1,9 +1,13 @@
+import {CalendarConnection,flushCalendar} from './CalendarConnection';
+import {calendarConnection} from './api';
 import {
   AssistantSettings,
   options,
   resetOptions,
 } from "./AssistantSettings";
 import { Conversation } from "./Conversation";
+import {CalendarTools} from "./CalendarTools";
+import "./calendar-tools.css";
 import { checkAnswer } from "./checkAnswer";
 import { useVoiceSession } from "./useVoiceSession";
 import { VoiceAssistant } from "./VoiceAssistant";
@@ -68,7 +72,12 @@ const badge = (s) =>
       {s.status}
     </span>
   ) : null;
+import {Inspector,Compare,WorkspaceControls} from './WorkspaceControls';
+import './premium.css';
+const Dashboard=React.lazy(()=>import('./Dashboard'));
 function App() {
+  const [rail,setRail]=useState(false);
+  const [inspect,setInspect]=useState(false);
   const [d, data] = useState<any>(),
     [user, login] = useState(localStorage.flow || ""),
     [tab, go] = useState("Map"),
@@ -128,6 +137,7 @@ function App() {
   const [closing, setClosing] = useState(false);
   function open(m, r: any = {}) {
     if(!["FlowFiles answer","Search results"].includes(m))v.close();
+    setInspect(false);
     window.clearTimeout(dismissal.current);
     setClosing(false);
     if (m === "Client profile") remember({ id: r.id });
@@ -169,7 +179,7 @@ function App() {
   useEffect(() => {
     refresh();
     window.onkeydown = (e) => {
-      if (e.key === "Escape") close();
+      if (e.key === "Escape" && !document.querySelector("dialog[open]")) close();
     };
   }, []);
   async function save(kind, row, del = false) {
@@ -182,7 +192,7 @@ function App() {
   }, []);
   if (!d)
     return (
-      <div className="loading">
+      <div className="loading skeleton" role="status">
         {msg || "Opening FlowFiles…"}
         {msg && <button onClick={refresh}>Retry</button>}
       </div>
@@ -426,8 +436,8 @@ function App() {
       setAnswer(a);
       v.result(a);
       hits(a.kind === "visual" ? a.photos : null);
-      go("Map");
-      open(a.kind === "visual" ? "Search results" : "FlowFiles answer");
+      go(rail && a.kind!=="visual" ? "Calendar" : "Map");
+      if (!rail || a.kind==="visual") open(a.kind === "visual" ? "Search results" : "FlowFiles answer");
     } catch (e) {
       if (seq === searchSequence.current) { v.stop("Idle"); if(fromVoice)v.error("Could not retrieve records. Please retry."); else note(e.message); }
     } finally {
@@ -647,17 +657,26 @@ function App() {
         return;
       savingNow(true);
       try {
-        const synchronize = kind === "meetings" && !!(item.googleId || linked);
+        let conflictReviewed=false;
+        if(kind==='meetings'&&!del&&!complete){
+          const check=await api('calendar/conflicts',{time:item.time,end:item.end||null,id:item.id});
+          if(check.conflicts.length||check.outsideHours){
+            const minutes=item.end?Math.round((Date.parse(item.end)-Date.parse(item.time))/60000):60;
+            const slots=minutes>=15&&minutes<=240&&minutes%15===0?await api('calendar/availability?day='+item.time.slice(0,10)+'&duration='+minutes):null;
+            const alternatives=slots?.slots.slice(0,3).map(v=>v.time.slice(11)).join(', ');
+            const details=check.details.map(c=>c.title+' · '+c.time+' · '+c.overlapMinutes+' minutes overlap').join('\n');
+            if(!confirm([item.title+' · '+item.time,details,check.outsideHours?'Outside working hours':'',alternatives?'Other recorded openings: '+alternatives:'', 'Save anyway? Cancel to edit.'].filter(Boolean).join('\n')))return;
+            conflictReviewed=true;
+          }
+        }
+        const synchronize = kind === "meetings" && !!(item.googleId || item.syncStatus==="Pending" || (linked && confirm("Sync this appointment and its notes to Google Calendar?")));
         if (complete) {
-          data(await api("change", { kind, row: item, complete, reassign, sync: synchronize }));
+          data(await api("change", { kind, row: item, complete, reassign, sync: synchronize, syncCalendar: calendarConnection().calendarId }));
           fly({ ...site(item.site) });
-        } else data(await api("change", { kind, row: item, delete: del, sync: synchronize }));
+        } else data(await api("change", { kind, row: item, delete: del, sync: synchronize, syncCalendar: calendarConnection().calendarId, conflictReviewed }));
         if (synchronize) {
           try {
-            for (const operation of await api('calendar-sync')) {
-              await sync(operation.row, operation.remove);
-              data(await api('calendar-sync', { id: operation.id, googleId: operation.row.googleId || '' }));
-            }
+            await flushCalendar(data);
           } catch {
             note('Saved locally. Calendar sync is pending; reconnect to retry.');
             return;
@@ -809,6 +828,12 @@ function App() {
             )}
           </>
         )}
+        {kind==="meetings"&&<>
+          <label>Location<input {...bind("location")}/></label>
+          <label>Agreed next steps<textarea {...bind("nextSteps")}/></label>
+          <label>Follow-up date<input type="date" {...bind("followUp")}/></label>
+          <label>Google pop-up reminder (minutes before, optional). Google handles delivery while FlowFiles is closed after a successful sync.<input type="number" min="0" max="40320" {...bind("providerMinutes")}/></label>
+        </>}
         {kind !== "sites" && (
           <label>
             Notes
@@ -819,7 +844,7 @@ function App() {
           <small>
             {linked || item.googleId
               ? "Sync with Google Calendar"
-              : "Local demo calendar"}
+              : "Local calendar"}
           </small>
         )}
         <div className="row">
@@ -939,6 +964,8 @@ function App() {
       case "Photograph":
         return (
           <>
+            <button onClick={()=>setInspect(true)}>Inspect full screen</button>
+            {inspect&&<Inspector items={matches?.some(m=>m.id===item.id)?matches:photos} photo={item} close={()=>setInspect(false)}/>}
             <PhotoView photo={item} marked={marked} />
             <Evidence photo={item} full />
             <div className="row">
@@ -1225,6 +1252,10 @@ function App() {
             })}
           </>
         );
+      case "Analytics":
+        return <React.Suspense fallback={<p role="status">Loading reports…</p>}><Dashboard d={d} open={open} select={select}/></React.Suspense>;
+      case "Compare properties":
+        return <Compare d={d} select={select} ask={q=>search({preventDefault(){}},q)}/>;
       case "Profile":
         return (
           <>
@@ -1242,7 +1273,10 @@ function App() {
                 clearConversation();
                 resetOptions();
                 localStorage.removeItem("flow");
-                location.reload();
+                localStorage.removeItem('flow.calendar-id');
+                sessionStorage.removeItem('notify');
+                sessionStorage.removeItem('flow.calendar-reminders');
+                void api('calendar/disconnect',{}).catch(()=>{}).finally(()=>location.reload());
               }}
             >
               <LogOut />
@@ -1251,39 +1285,7 @@ function App() {
           </>
         );
       case "Calendar connection":
-        return (
-          <>
-            <p>
-              When connected, questions check your primary Google Calendar
-              within one year of today in both directions. Titles, dates and
-              matched client IDs are processed locally. New and edited meetings
-              and notes sync to Google. External Google events stay read-only
-              here.
-            </p>
-            {d.google ? (
-              <button
-                className="primary"
-                onClick={async () => {
-                  try {
-                    await connect(d.google);
-                    for (const operation of await api('calendar-sync')) {
-                      await sync(operation.row, operation.remove);
-                      data(await api('calendar-sync', { id: operation.id, googleId: operation.row.googleId || '' }));
-                    }
-                    link(true);
-                    close();
-                  } catch (e) {
-                    note(e.message);
-                  }
-                }}
-              >
-                Connect Google Calendar
-              </button>
-            ) : (
-              <p>Demo mode · Set GOOGLE_CLIENT_ID in .env to enable OAuth.</p>
-            )}
-          </>
-        );
+        return <CalendarConnection data={d} onState={data} onLinked={link} onError={note}/>;
       default:
         return editor();
     }
@@ -1383,6 +1385,7 @@ function App() {
           {!clientList.length && <p>No matching clients</p>}
         </aside>
         <div className="center">
+          <WorkspaceControls open={open} toggle={()=>{v.close();setRail(!rail);go(rail?'Map':'Calendar')}}/>
           <SiteMap
             highlighted={preview || matches?.map((m) => m.id).join(",") || ""}
             clients={clients}
@@ -1407,6 +1410,14 @@ function App() {
           />{" "}
         </div>
         <aside className={"right " + (tab === "Calendar" ? "visible" : "")}>
+          {rail?<section className="assistantPanel">
+            <button onClick={()=>{v.close();setRail(false)}}>Return to calendar</button>
+            <h2>Assistant</h2>
+            <form onSubmit={e=>search(e)}><input aria-label="Ask about your records" value={q} onChange={e=>{v.close();type(e.target.value)}}/><button disabled={!!pending}>Ask</button><button type="button" onClick={v.listen} aria-label="Microphone"><Mic/></button></form>
+            <p role="status">{pending||(!answer?'Ask about properties, clients or appointments.':'')}</p>
+            {answer && !modal && <Answer v={v} data={d} {...{a:answer,open,select,client,clientRow,site,choose,search,go}}>{conversation()}</Answer>}
+          </section>:null}
+          <div style={{display:rail?"none":"contents"}}>
           <div className="row">
             <h2>
               <CalendarDays />
@@ -1502,6 +1513,11 @@ function App() {
             .filter((e) => !past(e) && e.time.slice(0, 10) > day)
             .slice(0, 6)
             .map(event)}
+          </div>
+          <div style={{display:rail?"none":"contents"}}><CalendarTools day={day} revision={d} onMeeting={id=>{const e=meetings.find(e=>e.id===id);if(e)open('Edit meeting',e);else note('External appointment: open Google Calendar to edit it.');}}
+            onSlot={slot=>open('Schedule meeting',{id:crypto.randomUUID(),title:'Site visit',client:'',site:'',notes:'',...slot})}
+            onRefresh={async()=>{if(linked){try{const result=await api('calendar/refresh',await googleWindow(d));data(result.state);note('Calendar refreshed from Google.');}catch(e){note(e.message);}}else await refresh();}} onError={note}/>
+          </div>
         </aside>
       </main>
       <nav>
@@ -1513,7 +1529,7 @@ function App() {
           <button
             key={k}
             className={tab === k ? "active" : ""}
-            onClick={() => go(k)}
+            onClick={() => {v.close();if(rail)setRail(false);go(k)}}
           >
             <I />
             {k}
@@ -1586,7 +1602,7 @@ function App() {
           </article>
         </div>
       )}
-      {!modal && v.visible && <VoiceAssistant v={v} data={d}/>}
+      {!modal && !(rail && answer) && v.visible && <VoiceAssistant v={v} data={d}/>}
       {(pending || msg) && (
           <button className="toast" role="status" aria-live="polite" onClick={() => note("")}>
           {pending && <span className="ff-skeleton" />} {pending || msg} <X />
