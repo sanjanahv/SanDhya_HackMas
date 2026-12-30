@@ -6,12 +6,12 @@ import re
 import unicodedata
 
 LEX={
-'kn':{'ನಾಳೆ':'tomorrow','ನಿನ್ನೆ':'yesterday','ಇಂದು':'today','ನನ್ನ':'my','ಮುಂದಿನ':'next','ಮೀಟಿಂಗ್':'meeting',
+'kn':{'ಸಭೆಗಳು':'meetings','ಇವೆ':'','ಗ್ರಾಹಕರು':'clients','ನಿವೇಶನಗಳು':'sites','ನಾಳೆ':'tomorrow','ನಿನ್ನೆ':'yesterday','ಇಂದು':'today','ನನ್ನ':'my','ಮುಂದಿನ':'next','ಮೀಟಿಂಗ್':'meeting',
       'ಸಭೆ':'meeting','ಜೊತೆ':'with','ಅವರ':'','ಪ್ರಾಪರ್ಟಿ':'property','ಸ್ಥಿತಿ':'status','ಯಾವಾಗ':'when',
       'ಏನು':'what','ಯಾರ':'who','ಇದೆ':'','ಎಷ್ಟು':'how many','ಲಭ್ಯ':'available','ಮಾರಾಟ':'sold',
       'jothe':'with','jote':'with','yavaga':'when','yaavaga':'when','nale':'tomorrow','naale':'tomorrow',
       'avara':'','eshtu':'how many','yeshtu':'how many','yavudu':'which','ide':'','enu':'what','aaytu':'','ninne':'yesterday'},
-'hi':{'के':'','साथ':'with','मेरी':'my','मेरा':'my','अगली':'next','अगला':'next','मीटिंग':'meeting',
+'hi':{'बैठकें':'meetings','बैठक':'meeting','बैठकों':'meetings','कौन':'which','सी':'','पूरी':'completed','पूर्ण':'completed','हुई':'','हुए':'','ग्राहक':'client','संपत्तियाँ':'properties','के':'','साथ':'with','मेरी':'my','मेरा':'my','अगली':'next','अगला':'next','मीटिंग':'meeting',
       'है':'','हैं':'','कब':'when','कितनी':'how many','कितने':'how many','प्रॉपर्टी':'properties','प्लॉट':'plots',
       'बिक':'sold','चुकी':'','स्थिति':'status','क्या':'what','आज':'today','कल':'kal','था':'past','थी':'past',
       'ke':'','ka':'','ki':'','saath':'with','sath':'with','meri':'my','mera':'my','agli':'next',
@@ -65,6 +65,11 @@ def normalize(raw, people, preferred='en'):
               'soled':'sold','plott':'plot','da':'the','confirmd':'confirmed','im':"i am"}.get(word,word)
         out.append(word)
     q=' '.join(' '.join(out).split())
+    # Map plural domain nouns while preserving names and exact property identifiers.
+    aliases={'prospects':'clients','customers':'clients','listings':'properties','parcels':'properties','parcel':'property'}
+    q=' '.join(aliases.get(w,w) if w not in protected else w for w in q.split())
+    q=re.sub(r'\bon (?:the )?market\b','available',q)
+    q=re.sub(r'\b(?:zero|0) (?:appointments|meetings)\b','no meetings',q)
     if lang!='en' and not any(t in LEX['kn'] or t in LEX['hi'] for t in words) and re.search(r'\b(show|what|when|which|how|who|list|find|give|compare|schedule|where)\b',q):
         lang='en'
     if re.search(r'\bkal\b',q):
@@ -76,7 +81,7 @@ def normalize(raw, people, preferred='en'):
         return str(n)
     pattern='|'.join(NUMBERS)
     q=re.sub(r'\b('+'(?:'+'|'.join(k for k,v in NUMBERS.items() if v>=20)+r')(?: (?:'+'|'.join(UNITS[1:10])+r'))?)\b',number,q)
-    q=re.sub(r'\b('+pattern+r')(?= (?:days?|hours?|weeks?|months?|meetings?|clients?|properties|plots?|sites?|most|largest|smallest|am|pm)\b)',number,q)
+    q=re.sub(r'\b('+pattern+r')(?= (?:days?|hours?|weeks?|months?|meetings?|visits?|appointments?|clients?|properties|plots?|sites?|most|largest|smallest|am|pm)\b)',number,q)
     q=re.sub(r'\b(b ?d ?a) ((?:\d ){1,4}\d)\b',lambda m:'bda '+m[2].replace(' ',''),q)
     q=re.sub(r'\b(b ?d ?a) (\d{1,5})\b',lambda m:'bda-'+m[2].zfill(3),q)
     return q,lang
@@ -122,7 +127,9 @@ def name_slot(q):
         r'\b(?:named|called|by the name of|with the name) (.+)',
         r'\b(?:status|details|notes|phone|email|contact|stage|profile|information|info) (?:of|for) (?:(?:the|my) )?(?:(?:client|buyer|lead) )?(.+)',
         r'^(?:is|has|did|does) (.+?) (?:confirmed|rejected|interested|bought|buy|purchase|confirm|have a meeting)\b',
-        r'\b(?:meeting|appointment|call|meet|visit|met)(?: \w+){0,2}? (?:with|for) (.+)',
+        r'\b(?:meetings?|appointments?|calls?|meet|visits?|met|events?)(?: \w+){0,2}? (?:with|for) (.+)',
+        r'^(?:who is|who exactly is|check (?:client|buyer)|find (?:client|buyer)) (.+)$',
+        r'^(?:(?:can|could|may) i (?:see|view|review)|show|give|list|find|open)(?: me)? (.+?) (?:properties|plots|sites|appointments|meetings|profile|status|details)$',
         r'\b(?:client|buyer) (.+?) (?:status|notes|details)$',
         r'\bwhat about (.+)$',
         r'\b(?:tell me about|look up|check on) (?:the )?(?:client )?(.+)$',
@@ -135,6 +142,7 @@ def name_slot(q):
         explicit=bool(re.search(r'\b(named|called|by the name of|with the name)\b',q))
         if explicit:return candidate
         if candidate in ('associated','linked','interested','assigned'):return ''
+        if re.search(r'\b(?:interested|allotted|responsible|assigned|associated|linked|scheduled|free|waiting|attending|matching|largest|smallest|more|largest|another|some|anyone|missing|unassigned|over|under|empty|near|with|without|only|reserved|not|rejected|each|pending|completed|cancelled|future|which|top|latest|recently|recorded|meetings|appointments|photos|pictures)\b',match[1]):return ''
         if re.search(r'\b(?:name|called|show|what|is|when|who|can|does|do|have|how|for|was|are|of|in|on|list|schedule|the|my|our|these|those|their|your|that|this|his|her|him|them|all|any|every|available|sold|confirmed|clients?|sites?|plots?|properties|property|meetings?|buyers?|leads?|upcoming|today|tomorrow|yesterday|next|last|previous|recent|first|second|third|most|bda|people|me|we)\b',candidate):return ''
         if not re.search(r'\d',candidate):return candidate
     return ''

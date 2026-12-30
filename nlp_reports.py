@@ -126,7 +126,7 @@ def calendar(q,s,clients,sites,span):
         return reply(f'{len(changes)} recorded cancellations or deletions. Only retained changes are included.','changes',changes=changes[:50])
     events=[e for e in s['meetings'] if (not clients or e.get('client') in clients)
             and (not sites or e.get('site') in sites) and parse_iso(e.get('time'))]
-    completed=bool(re.search(r'\b(completed|complete|finished|met|did we meet|attended)\b',q))
+    completed=bool(re.search(r'\b(completed|complete|finished|finish|met|did we meet|attended)\b',q))
     pending=bool(re.search(r'\b(pending|awaiting)\b',q))
     past=bool(re.search(r'\b(previous|last) (?:meeting|visit|appointment)|\b(?:met|did we meet)\b',q))
     follow=bool(re.search(r'\bfollow[ -]?ups?\b',q))
@@ -162,13 +162,35 @@ def calendar(q,s,clients,sites,span):
         total=len(events),clients=list(dict.fromkeys(e['client'] for e in events if e.get('client') in who))[:50] or clients,
         sites=list(dict.fromkeys(e['site'] for e in events if e.get('site')))[:50] or sites)
 
+def parcel_calendar(q,s):
+    # Check the entire clause, including any requested location, before joining.
+    match=re.fullmatch(r'(?:(?:show|list|find|count|all|me|which|give|how many|the) )*'
+        r'(?:(available|sold|reserved) )?(?:properties|plots?|sites?|property) (?:with|having|that have) '
+        r'(less than|more than|at least|at most|fewer than|over|under) (\d+) '
+        r'(?:visits?|appointments?|meetings?)(?: in (.+))?',q)
+    if not match:return reply('Please separate the meeting count from the other property filters.','clarify')
+    status,op,n,location=match.groups()
+    if location and location not in {r['name'].casefold() for r in s['sites']}:
+        return reply('Provide an exact recorded layout name or omit the location.','clarify')
+    n=int(n)
+    counts=Counter(e.get('site') for e in s['meetings'])
+    result=[]
+    for site in s['sites']:
+        if status and site['status'].lower()!=status:continue
+        if location and site['name'].casefold()!=location:continue
+        value=counts[site['id']]
+        if {'less than':value<n,'fewer than':value<n,'under':value<n,'over':value>n,
+            'more than':value>n,'at least':value>=n,'at most':value<=n}[op]:
+            result.append(site['id'])
+    return reply(f'{len(result)} matching properties. Counts include all linked meeting records.',sites=result)
+
 def report(q,s,span,scope=None):
     has=lambda regex:bool(re.search(r'\b(?:'+regex+r')\b',q))
     now=local_now()
     people=s['clients']
     sites=s['sites']
     events=s['meetings']
-    if has('price|valuation|expensive|cost|worth|cheapest|rent|mortgage|tax|weather|legal|owner|ownership'):
+    if has('price|valuation|expensive|cost|costing|worth|cheapest|rent|mortgage|tax|weather|legal|owner|ownership'):
         return reply('This field is unavailable in the verified records.','unavailable')
     if has('never (?:been )?(?:assigned|confirmed)|previously interested|ever been assigned'):
         return reply('The retained history cannot establish a lifetime assignment or confirmation record.','unavailable')
@@ -209,7 +231,9 @@ def report(q,s,span,scope=None):
             if has('rejected') and 'Rejected' not in links.values():continue
             if has('not confirmed|no confirmed|have not confirmed') and 'Confirmed' in links.values():continue
             if has('no (future|upcoming|scheduled)') and any(not e.get('completed') and parse_iso(e['time'])>=now for e in ev):continue
-            if has('no meetings|without meetings') and ev:continue
+            if has('no meetings|without meetings'):
+                if span and any(span.contains(e['time']) for e in ev):continue
+                if not span and ev:continue
             if (contact or has('have not had')) and completed:continue
             if has('attended|had a meeting') and not has('have not had') and not completed:continue
             if bound:
@@ -224,10 +248,15 @@ def report(q,s,span,scope=None):
         if has('waiting longest'):found=sorted(found)[:1]
         note=' Only recorded meeting completions are known. Attendance and other contact are unverified.' if contact or has('attended|have not had') else ''
         return reply(f'{len(found)} matching clients.'+note,clients=[k for _,k in found])
-    if has('properties|plots?|sites?|property|parcels') and has('largest|biggest|smallest|ordered by area|sort by area|most interested|highest number|most enquiries|over \\d+|under \\d+|group by|grouped by'):
+    if has('properties|plots?|sites?|property|parcels') and not has('price|cost|costing|worth|clients?|meetings?|buyers?|photos?'):
+        q=re.sub(r'\b(?:bigger than|larger than|greater than|more than|above) (\d+)',r'over \1',q)
+        q=re.sub(r'\b(?:smaller than|less than|below) (\d+)',r'under \1',q)
+    if has('properties|plots?|sites?|property|parcels') and has('largest|biggest|smallest|ordered by area|sort by area|most interested|highest number|most enquiries|rank|over \\d+|under \\d+|group by|grouped by'):
         if span or has('price|cost|worth|near|location|road|gate|wall|tree|in .+|amenities|or|buyers?|without|meetings?|photographs?|photos?') or len(re.findall(r'\b(?:available|sold|reserved)\b',q))>1:
             return reply('Separate the location, visual or pricing constraint from the ranking.','clarify')
         rows=[t for t in sites if scope is None or t['id'] in scope]
+        if has('rank') and not has('area|interest|interested|enquiries'):
+            return reply('Choose area or linked client interest for the ranking.','clarify')
         status=re.search(r'\b(available|sold|reserved)\b',q)
         if status:
             neg=has('except|not|excluding')
@@ -244,7 +273,7 @@ def report(q,s,span,scope=None):
         count=int(limit[1]) if limit else 1 if has('largest|smallest|biggest|highest|most') else 500
         plan=ReadPlan(domain='sites',order='interest' if interest else 'area',limit=count)
         rows=rows[:plan.limit]
-        return reply(f'{len(rows)} properties. '+' · '.join(str(t['id'])+' '+str(value(t))+(' linked clients' if interest else ' m²') for t in rows[:6]),
+        return reply(f'{len(rows)} '+('property' if len(rows)==1 else 'properties')+'. '+' · '.join(str(t['id'])+' '+str(value(t))+(' linked clients' if interest else ' m²') for t in rows[:6]),
                      sites=[t['id'] for t in rows],plan=plan.model_dump())
     if has('recently confirmed|recent confirmations|latest confirmations') and has(r'\d+'):
         count=re.search(r'\b(\d+)\b',q)

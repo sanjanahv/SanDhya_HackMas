@@ -117,7 +117,11 @@ def plan(q,s,m,clients,sites,move=False,language='en'):
                 return clarify('Open this synchronized or all-day event in the calendar to edit it.')
             site=existing['site']
             if sites and site not in sites:return clarify('The selected property differs from that appointment.')
-            if existing.get('end'):duration=parse_iso(existing['end'])-parse_iso(existing['time'])
+            if existing.get('end'):
+                stop=parse_iso(existing['end'])
+                if not stop or not dt.timedelta() < stop-parse_iso(existing['time']) <= dt.timedelta(days=1):
+                    return clarify('Review the recorded duration in Calendar before moving this meeting.')
+                duration=stop-parse_iso(existing['time'])
         else:
             linked=[t['id'] for t in s['sites'] if cid in t['interests'] and t['interests'][cid] not in ('Closed','Rejected')]
             choices=sites or linked

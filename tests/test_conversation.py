@@ -154,3 +154,36 @@ class Conversation(unittest.TestCase):
         self.assertEqual(self.ask('List available or reserved plots near a school')['kind'],'clarify')
         self.assertEqual(self.ask('Who legally owns '+self.key)['kind'],'unavailable')
         self.assertEqual(self.ask('Meeting ID fake123')['kind'],'unavailable')
+
+    def test_unknown_before_directory_and_calendar(self):
+        self.decide(self.preview())
+        for q in ["Show me Zavira Zein's properties", "Do I have any appointments with Zavira Zein tomorrow?",
+                  "Who is Zavira Zein?", "Check client Zavira Zein"]:
+            a=self.ask(q)
+            self.assertTrue(a.get('missingClient'),q)
+            self.assertFalse(a.get('clients') or a.get('sites') or a.get('events'))
+        self.assertEqual(self.ask('Show all properties bigger than 110 square metres')['sites'],[])
+        self.assertEqual(self.ask('List properties under 110 square metres')['sites'],[self.key])
+
+    def test_ambiguous_slots_and_approval(self):
+        for q in [' tomorrow at 2pm or 4pm',' tomorrow and Sunday at 5 pm']:
+            self.assertEqual(self.ask('Schedule a meeting with '+self.name+q)['kind'],'clarify')
+        self.assertEqual(self.ask('Book a meeting tomorrow')['kind'],'clarify')
+        self.assertEqual(self.ask(self.name)['kind'],'clarify')
+        a=self.ask('3 pm')
+        self.assertEqual(a['kind'],'preview',a)
+        self.assertEqual(a['preview']['time'],'2032-02-29T15:00')
+        self.assertFalse(server.state()['meetings'])
+
+    def test_batch_failure_rolls_back(self):
+        state=server.state()
+        second=dict(state['clients'][0],id=uuid.uuid4().hex,name='Imo Pavin')
+        state['clients'].append(second)
+        state['sites'][0]['interests'][second['id']]='Enquiry'
+        server.save(state)
+        a=self.ask('Schedule a meeting with '+self.name+' and '+second['name']+' tomorrow at 1 pm')
+        self.assertEqual(len(a['preview']['items']),2)
+        pending=plans.session(self.thread).pending
+        pending['items'][1]['time']=pending['items'][0]['time']
+        with self.assertRaises(HTTPException):self.decide(a['preview']['token'])
+        self.assertFalse(server.state()['meetings'])

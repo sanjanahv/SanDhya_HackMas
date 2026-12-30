@@ -53,3 +53,26 @@ class CloudControls(unittest.TestCase):
         with self.assertRaises(RuntimeError):ai.plan('lookup')
         self.assertIn('Budget exhausted',budget.status())
         self.assertEqual(self.send.call_count,2)
+
+    def test_review_is_advisory_and_minimal(self):
+        from dialogue import review_read
+        import json
+        os.environ['FLOW_CLOUD_DAILY_CALLS']='8'
+        result=dict(kind='records',text='Local result',comparison=[dict(id='PAR-2673')])
+        state=dict(clients=[dict(name='Fictional Person')],sites=[dict(id='PAR-2673')])
+        def review(operation,focus):
+            self.send.return_value.json.return_value=dict(status='completed',output=[dict(type='function_call',
+                name='review',arguments=json.dumps(dict(operation=operation,presentation='source',focus=focus)))])
+            review_read(result,'Compare area for Fictional Person PAR-2673',state,'en')
+        review('identify','area')
+        self.assertNotIn('engine',result)
+        review('compare','area')
+        self.assertEqual(result['focus'],'area')
+        self.assertEqual(result['comparison'],[dict(id='PAR-2673')])
+        self.assertIn('Local result',result['text'])
+        body=str(self.send.call_args.kwargs['json']['input'])
+        self.assertNotIn('Fictional',body)
+        self.assertNotIn('PAR-2673',body)
+        self.assertNotIn('Local result',body)
+        review('compare','execute')
+        self.assertIn('unavailable',result['warning'])

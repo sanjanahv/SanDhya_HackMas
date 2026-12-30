@@ -393,6 +393,8 @@ def ask(body:dict):
   s['meetings']=[e for e in s['meetings'] if not e.get('googleId') or (not google['from']<=e['time'][:10]<=google['until'] and not any(g.get('googleId')==e['googleId'] for g in google['events']))]+google['events']
   s['googleLive']=True
  ctx=body.get('context') or {}
+ if any(k in ctx and not isinstance(ctx[k],str) for k in ('id','site','photo','thread')):raise HTTPException(422,'Invalid reference')
+ if 'visualIds' in ctx and (not isinstance(ctx['visualIds'],list) or len(ctx['visualIds'])>100 or any(not isinstance(x,str) for x in ctx['visualIds'])):raise HTTPException(422,'Invalid photo references')
  if re.search(r'\b(?:reserv\w*|histor\w*|previously)\b',query,re.I):
   with lock:
    s['activity']=[dict(kind=k,id=i,at=a,before=json.loads(b or '{}'),after=json.loads(v or '{}')) for k,i,a,b,v in db.execute('SELECT kind,record_id,at,before_json,after_json FROM activity ORDER BY seq DESC LIMIT 500')]

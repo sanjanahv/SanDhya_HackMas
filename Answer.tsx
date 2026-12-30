@@ -251,7 +251,11 @@ export function Answer({
         .map(client)
         .filter(Boolean)
         .map((c) =>
-          a.kind === "clarify" ? (
+          a.duplicates ? (
+            <button className="site" key={c.id} onClick={() => open("Client profile",c)}>
+              {c.name} · {c.stage} · {c.id.slice(-6)}
+            </button>
+          ) : a.kind === "clarify" ? (
             <button
               key={c.id}
               className="site"

@@ -40,7 +40,7 @@ export function Conversation({ a, turns, clear, ask, decide, inspect, photo, dis
           <tr><th scope="row">Photos</th>{rows.map(r => <td key={r.id}>{r.photos.length ?
             r.photos.map(id => <button className="comparePhoto" key={id} onClick={() => photo(id)}><img src={media({id})} alt={"Inspect " + r.id}/></button>) : "None linked"}</td>)}</tr>
           {Object.entries({status:"Status",area:"Area · m²",location:"Layout",interested:"Active links",meetings:"Meetings",visual:"Visual clues"}).map(([key,title]) =>
-            <tr key={key}><th scope="row">{title}</th>{rows.map(r =>
+            <tr key={key} className={key===a.focus ? "focusField" : undefined}><th scope="row">{title}</th>{rows.map(r =>
               <td key={r.id}>{key==="visual" ? r.visual.join(", ") || "Unverified" : r[key] ?? "Unknown"}</td>)}</tr>)}
         </tbody>
       </table>
