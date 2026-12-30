@@ -1,0 +1,41 @@
+import React,{useEffect,useRef,useState} from 'react';
+import {media} from './api';
+import {PhotoView,Evidence} from './PhotoEvidence';
+
+export function WorkspaceControls({open,toggle}){
+ const [mode,setMode]=useState(localStorage.flowTheme||'system');
+ const [widths,resize]=useState([+localStorage.flowLeft||265,+localStorage.flowRight||320]);
+ useEffect(()=>{
+ const mq=matchMedia('(prefers-color-scheme: dark)');
+ const apply=()=>document.documentElement.dataset.theme=(mode==='system'?mq.matches?'dark':'light':mode);
+ apply();localStorage.flowTheme=mode;mq.addEventListener('change',apply);return()=>mq.removeEventListener('change',apply)
+ },[mode]);
+ useEffect(()=>{widths.forEach((w,i)=>{document.documentElement.style.setProperty(i?'--right':'--left',w+'px');localStorage[i?'flowRight':'flowLeft']=w})},[widths]);
+ return <div className="workTools"><button onClick={toggle}>Assistant</button><button onClick={()=>open('Compare properties')}>Compare</button>
+ <details><summary>View</summary><select aria-label="Theme" value={mode} onChange={e=>setMode(e.target.value)}>{['light','dark','system'].map(v=><option key={v}>{v}</option>)}</select>
+ {widths.map((w,i)=><label key={i}>{i?'Calendar / AI':'Clients'}<input type="range" min="245" max="420" value={w} onDoubleClick={()=>resize([265,320])} onChange={e=>resize(widths.map((x,j)=>i===j?+e.target.value:x))}/></label>)}
+ <button onClick={()=>resize([265,320])}>Reset workspace</button></details></div>
+}
+export function Inspector({items,photo,close}){
+ const ref=useRef<HTMLDialogElement>(null);
+ const [index,move]=useState(Math.max(0,items.findIndex(m=>m.id===photo.id))),[zoom,scale]=useState(1);
+ const current=items[index]||photo;
+ useEffect(()=>{const dialog=ref.current;dialog.showModal();return()=>dialog.close()},[]);
+ function step(n){move(i=>(i+n+items.length)%items.length);scale(1)}
+ return <dialog ref={ref} className="inspect" aria-label="Photograph inspection" onCancel={close} onKeyDown={e=>{if(e.key==='ArrowLeft')step(-1);if(e.key==='ArrowRight')step(1)}}>
+ <button onClick={close}>Close</button><button onClick={()=>step(-1)}>Previous</button><button onClick={()=>step(1)}>Next</button>
+ <button onClick={()=>scale(Math.max(1,zoom-.5))}>−</button><button onClick={()=>scale(1)}>Fit</button><button onClick={()=>scale(Math.min(6,zoom+.5))}>+</button>
+ <div style={{overflow:'auto',height:'70dvh'}}><div style={{zoom}}><PhotoView photo={current} marked={false}/></div></div>
+ <p>{current.site} · {current.origin} · {current.date} · {current.landmark}</p><Evidence photo={current}/></dialog>
+}
+export function Compare({d,select,ask}){
+ const [ids,pick]=useState<string[]>([]),[photo,show]=useState<any>();
+ const sites=d.sites.filter(s=>ids.includes(s.id));
+ return <><select aria-label="Add property" value="" onChange={e=>pick([...ids,e.target.value])}><option disabled value="">Choose properties</option>{d.sites.filter(s=>!ids.includes(s.id)).map(s=><option key={s.id} value={s.id}>{s.id} · {s.name}</option>)}</select>
+ {sites.length>=2&&<button onClick={()=>ask('Compare '+ids.join(' and '))}>Ask assistant</button>}
+ <div style={{overflow:'auto'}}><table className="compare"><tbody><tr><th>Property</th>{sites.map(s=><td key={s.id}>{s.id}<button onClick={()=>select(s)}>Map</button><button onClick={()=>pick(ids.filter(i=>i!==s.id))}>Remove</button></td>)}</tr>
+ {['name','area','dimensions','status','price','price per area','interests','meetings','photos','landmark','visual observations'].map(k=>{
+ const values=sites.map(s=>{const images=d.photos.filter(m=>m.site===s.id);return ({'price per area':s.price&&s.area?s.price/s.area:null,interests:Object.keys(s.interests).length,meetings:d.meetings.filter(m=>m.site===s.id).length,photos:images,landmark:images.map(m=>m.landmark).filter(Boolean).join(', '),'visual observations':images[0]?.features?.summary}[k]??s[k])});
+ return <tr key={k} className={new Set(values).size>1?'diff':''}><th>{k}</th>{values.map((v,i)=><td key={i}>{Array.isArray(v)?v.length?v.map(m=><button key={m.id} onClick={()=>show(m)}><img width="80" alt="Inspect property" src={media(m)}/></button>):'None':v===0?'0':v||'Unavailable'}</td>)}</tr>})}</tbody></table></div>
+ {photo&&<Inspector photo={photo} items={d.photos.filter(m=>m.site===photo.site)} close={()=>show(null)}/>}</>
+}

@@ -15,3 +15,7 @@ feature/phase7-premium-ui, based on feature/phase6-calendar if not merged.
 
 Initial UI drafts exist but are not yet integrated or verified. Voice controls
 will reuse the existing interface without changing Dhyan's voice pipeline.
+
+## Workspace checkpoint based on ffd896a
+
+main.tsx, WorkspaceControls.tsx and premium.css add an assistant rail, theme preferences, panel range controls, comparison and full-screen evidence inspection. No schema changes. Reset workspace restores widths. TypeScript and Vite passed with a bundle-size warning. Device renders, full contrast and keyboard audit, gesture coverage and overlay alignment remain open.

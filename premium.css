@@ -1,0 +1,10 @@
+.center{position:relative}.workTools{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:800;display:flex;align-items:center;background:white;border-radius:14px;padding:3px;box-shadow:0 4px 18px #102a3933}.workTools details[open]{position:absolute;top:100%;background:white;padding:12px;border-radius:12px}.workTools summary{cursor:pointer;padding:7px}
+@media(min-width:941px){.layout{grid-template-columns:min(var(--left,265px),29vw) minmax(0,1fr) min(var(--right,320px),33vw)}}
+.inspect{background:#09222e;color:white;width:100vw;height:100dvh;max-width:none;max-height:none;border:none;margin:0}.inspect .full{max-height:65dvh!important}.assistantPanel input{width:100%}.compare td,.compare th{padding:10px;text-align:left;min-width:130px}.diff{background:#0cb39520}
+[data-theme=dark]{color-scheme:dark;--ink:#ebf7fa;--muted:#adc6ce}
+[data-theme=dark] :is(body,article,header,aside,nav,.modal,.workTools,.workTools details,.client,.event,.calendarTools,.assistantPanel,input,textarea,select,.answer,.card,.leaflet-bar a,.dialog,.ask,.days,.job,.toast,.layout){background:#102634!important;color:#ecf8fa!important;border-color:#395466!important}
+[data-theme=dark] :is(h1,h2,h3,h4,small,p,label,b,strong,button,summary,time){color:#ddf4f4!important}
+[data-theme=dark] button:hover{background:#205361!important}
+:focus-visible{outline:3px solid #0bb399;outline-offset:2px}
+@media(max-width:940px){.workTools label{display:none}.workTools{top:52px;font-size:12px}.workTools button{padding:6px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}

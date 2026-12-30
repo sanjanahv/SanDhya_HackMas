@@ -72,7 +72,12 @@ const badge = (s) =>
       {s.status}
     </span>
   ) : null;
+import {Inspector,Compare,WorkspaceControls} from './WorkspaceControls';
+import './premium.css';
 function App() {
+  const [rail,setRail]=useState(false);
+  const [inspect,setInspect]=useState(false);
+
   const [listener, setListener] = useState<any>(null);
   useEffect(
     () => () => {
@@ -171,7 +176,7 @@ function App() {
   useEffect(() => {
     refresh();
     window.onkeydown = (e) => {
-      if (e.key === "Escape") close();
+      if (e.key === "Escape" && !document.querySelector("dialog[open]")) close();
     };
   }, []);
   async function save(kind, row, del = false) {
@@ -184,7 +189,7 @@ function App() {
   }, []);
   if (!d)
     return (
-      <div className="loading">
+      <div className="loading skeleton" role="status">
         {msg || "Opening FlowFiles…"}
         {msg && <button onClick={refresh}>Retry</button>}
       </div>
@@ -425,7 +430,7 @@ function App() {
       setAnswer(a);
       hits(a.kind === "visual" ? a.photos : null);
       go("Map");
-      open(a.kind === "visual" ? "Search results" : "FlowFiles answer");
+      if (!rail || a.kind==="visual") open(a.kind === "visual" ? "Search results" : "FlowFiles answer");
     } catch (e) {
       if (seq === searchSequence.current) note(e.message);
     } finally {
@@ -977,6 +982,8 @@ function App() {
       case "Photograph":
         return (
           <>
+            <button onClick={()=>setInspect(true)}>Inspect full screen</button>
+            {inspect&&<Inspector items={matches?.some(m=>m.id===item.id)?matches:photos} photo={item} close={()=>setInspect(false)}/>}
             <PhotoView photo={item} marked={marked} />
             <Evidence photo={item} full />
             <div className="row">
@@ -1263,6 +1270,8 @@ function App() {
             })}
           </>
         );
+      case "Compare properties":
+        return <Compare d={d} select={select} ask={q=>search({preventDefault(){}},q)}/>;
       case "Profile":
         return (
           <>
@@ -1388,6 +1397,7 @@ function App() {
           {!clientList.length && <p>No matching clients</p>}
         </aside>
         <div className="center">
+          <WorkspaceControls open={open} toggle={()=>{setRail(!rail);go(rail?'Map':'Calendar')}}/>
           <SiteMap
             highlighted={preview || matches?.map((m) => m.id).join(",") || ""}
             clients={clients}
@@ -1412,6 +1422,13 @@ function App() {
           />{" "}
         </div>
         <aside className={"right " + (tab === "Calendar" ? "visible" : "")}>
+          {rail?<section className="assistantPanel">
+            <button onClick={()=>setRail(false)}>Return to calendar</button>
+            <h2>Assistant</h2>
+            <form onSubmit={e=>search(e)}><input aria-label="Ask about your records" value={q} onChange={e=>type(e.target.value)}/><button disabled={!!pending}>Ask</button><button type="button" onClick={voice} aria-label="Microphone"><Mic/></button></form>
+            <p role="status">{pending||(!answer?'Ask about properties, clients or appointments.':'')}</p>
+            {answer&&<Answer {...{a:answer,open,select,client,clientRow,site,choose,search,go}}>{conversation()}</Answer>}
+          </section>:<>
           <div className="row">
             <h2>
               <CalendarDays />
@@ -1510,6 +1527,7 @@ function App() {
           <CalendarTools day={day} revision={d} onMeeting={id=>{const e=meetings.find(e=>e.id===id);if(e)open('Edit meeting',e);else note('External appointment: open Google Calendar to edit it.');}}
             onSlot={slot=>open('Schedule meeting',{id:crypto.randomUUID(),title:'Site visit',client:'',site:'',notes:'',...slot})}
             onRefresh={async()=>{if(linked){try{const result=await api('calendar/refresh',await googleWindow(d));data(result.state);note('Calendar refreshed from Google.');}catch(e){note(e.message);}}else await refresh();}} onError={note}/>
+          </>}
         </aside>
       </main>
       <nav>
@@ -1521,7 +1539,7 @@ function App() {
           <button
             key={k}
             className={tab === k ? "active" : ""}
-            onClick={() => go(k)}
+            onClick={() => {if(k==="Calendar")setRail(false);go(k)}}
           >
             <I />
             {k}
