@@ -9,18 +9,15 @@ router=APIRouter(prefix='/api')
 
 def snapshot():
     from server import get
-    s=get()
-    with store.lock:
-        s['activity']=[dict(kind=k,id=i,at=a,before=json.loads(b or '{}'),after=json.loads(c or '{}')) for k,i,a,b,c in store.db.execute('SELECT kind,record_id,at,before_json,after_json FROM activity ORDER BY seq')]
-    return s
+    return get()
 
 def calendar_events(s):
     with store.lock:
         cached=store.db.execute("SELECT payload,updated FROM calendar_cache WHERE id=1").fetchone()
     if not cached:return s['meetings'],None
     window=json.loads(cached[0]);events=window['events']
-    ids={e.get('googleId') for e in events}
-    local=[e for e in s['meetings'] if not e.get('googleId') or (e.get('syncStatus')=='Pending') or (e.get('googleId') not in ids and not window['from']<=e['time'][:10]<window['until'])]
+    ids={e.get('googleId') for e in events};calendar=window.get('calendarId','primary')
+    local=[e for e in s['meetings'] if not e.get('googleId') or e.get('calendarId','primary')!=calendar or (e.get('syncStatus')=='Pending') or (e.get('googleId') not in ids and not window['from']<=e['time'][:10]<window['until'])]
     pending={e.get('googleId') for e in local}
     return local+[e for e in events if e.get('googleId') not in pending],cached[1]
 
@@ -29,6 +26,8 @@ def install():
         store.db.execute('CREATE TABLE IF NOT EXISTS calendar_cache(id INTEGER PRIMARY KEY,payload TEXT,updated TEXT)')
         store.db.execute('CREATE TABLE IF NOT EXISTS calendar_settings(id INTEGER PRIMARY KEY,payload TEXT)')
         store.db.execute('CREATE TABLE IF NOT EXISTS calendar_reminders(principal TEXT,key TEXT,action TEXT,until TEXT,updated TEXT,PRIMARY KEY(principal,key))')
+        store.db.execute('CREATE TABLE IF NOT EXISTS calendar_sync_log(id TEXT PRIMARY KEY,attempts INTEGER,error TEXT,at TEXT)')
+        store.db.execute('CREATE TABLE IF NOT EXISTS calendar_conflicts(id TEXT PRIMARY KEY,payload TEXT)')
 
 class CalendarPolicy(BaseModel):
     model_config=ConfigDict(extra='forbid')
@@ -57,10 +56,18 @@ def save_policy(body:CalendarPolicy):
     return data
 
 @router.get('/calendar/insights')
-def calendar_insights(day:str=''):
+def calendar_insights(day:str='',lead:int=30):
     s=snapshot();s['meetings'],updated=calendar_events(s)
     try:result=insights.calendar_insights(s,day or None)
     except ValueError:raise HTTPException(422,'Use a valid ISO date')
+    from meeting_plans import principal
+    now=local_now()
+    with store.lock:
+        hidden={k for k,a,t in store.db.execute('SELECT key,action,until FROM calendar_reminders WHERE principal=?',(principal.get(),)) if a=='Dismiss' or t>now.isoformat()}
+    start=dt.date.fromisoformat(result['day'])
+    events=sorted(s['meetings'],key=lambda e:e['time'])
+    result['week']=[e for e in events if start<=insights.interval(e)[0].date()<start+dt.timedelta(days=7)]
+    result['upcomingReminders']=[e for e in events if not e.get('completed') and now<=insights.interval(e)[0]<=now+dt.timedelta(minutes=max(1,min(10080,lead))) and e['id']+'@'+e['time'] not in hidden]
     result['googleRefreshedAt']=updated
     if updated:result['source']='Local records + last browser Google refresh; refresh before relying on availability'
     return result
@@ -96,6 +103,7 @@ class CalendarWindow(BaseModel):
     start:str=Field(alias='from')
     until:str
     events:list[dict]=Field(max_length=2000)
+    calendarId:str=Field(default='primary',min_length=1,max_length=500)
 
 @router.post('/calendar/refresh')
 def refresh(body:CalendarWindow):
@@ -105,7 +113,7 @@ def refresh(body:CalendarWindow):
         s=snapshot();clients={c['id'] for c in s['clients']};sites={t['id'] for t in s['sites']};seen=set()
         for e in body.events:
             if not all(isinstance(e.get(k),str) for k in ('id','time','title','client','site','googleId')) or not insights.interval(e):raise ValueError()
-            if e['id'] in seen or len(e['title'])>500 or len(e['googleId'])>512:raise ValueError()
+            if e['id'] in seen or len(e['title'])>500 or len(e['googleId'])>512 or e.get('calendarId',body.calendarId)!=body.calendarId:raise ValueError()
             seen.add(e['id'])
             if e['client'] and e['client'] not in clients:raise ValueError()
             if e['site'] and e['site'] not in sites:raise ValueError()
@@ -114,13 +122,17 @@ def refresh(body:CalendarWindow):
         state=store.state();changes=[];remote={e['googleId']:e for e in body.events}
         for e in state['meetings']:
             key=e.get('googleId')
-            if not key or e.get('syncStatus')=='Pending':continue
+            if not key or e.get('calendarId','primary')!=body.calendarId:continue
             r=remote.get(key)
+            if e.get('syncStatus')=='Pending':
+                if (r and (not e.get('updated') or e.get('updated')!=r.get('updated'))) or (not r and body.start<=e['time'][:10]<body.until):
+                    store.db.execute('INSERT OR REPLACE INTO calendar_conflicts VALUES(?,?)',(e['id'],json.dumps(dict(local=e.copy(),remote=r,revision=e.get('revision',0)))))
+                continue
             if r:
                 previous=e['time']
-                edited=any(e.get(k)!=r.get(k) for k in ('time','end','title','allDay','timezone'))
+                edited=any(e.get(k)!=r.get(k) for k in ('time','end','title','allDay','timezone','location','updated'))
                 if edited:
-                    for k in ('time','end','title','allDay','timezone','updated'):
+                    for k in ('time','end','title','allDay','timezone','updated','location','recurringEventId'):
                         if k in r:e[k]=r[k]
                     e['revision']=e.get('revision',0)+1
                     changes.append(dict(id=e['id'],action='Google updated',title=e['title'],time=e['time'],previous=previous,client=e['client'],site=e['site'],at=local_now().isoformat(timespec='seconds')))
@@ -130,7 +142,75 @@ def refresh(body:CalendarWindow):
                 e['remoteStatus']='Missing remotely — review before syncing'
         state.setdefault('calendarChanges',[])[:0]=changes
         store.db.execute('UPDATE state SET content=? WHERE id=1',(json.dumps(state),))
-        store.db.execute('INSERT OR REPLACE INTO calendar_cache VALUES(1,?,?)',(json.dumps({'from':body.start,'until':body.until,'events':body.events}),local_now().isoformat(timespec='seconds')))
+        store.db.execute('INSERT OR REPLACE INTO calendar_cache VALUES(1,?,?)',(json.dumps({'from':body.start,'until':body.until,'events':body.events,'calendarId':body.calendarId}),local_now().isoformat(timespec='seconds')))
     from server import get
     return dict(state=get(),updated=len(changes),source='Explicit browser Google refresh; no external events were changed')
 
+@router.post('/calendar/disconnect')
+def disconnect():
+    with store.lock,store.db:store.db.execute('DELETE FROM calendar_cache')
+    return dict(disconnected=True)
+
+@router.get('/calendar/sync-status')
+def sync_status():
+    with store.lock:
+        rows=[dict(id=i,attempts=n,error=e,at=a) for i,n,e,a in store.db.execute('SELECT * FROM calendar_sync_log ORDER BY at DESC LIMIT 50')]
+        pending=store.db.execute("SELECT COUNT(*) FROM calendar_sync WHERE status='pending'").fetchone()[0]
+        conflicts=[dict(id=i,**json.loads(p)) for i,p in store.db.execute('SELECT * FROM calendar_conflicts')]
+    return dict(pending=pending,attempts=rows,conflicts=conflicts)
+
+class SyncFailure(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    id:str=Field(max_length=128)
+    error:str=Field(max_length=500)
+
+@router.post('/calendar/sync-failure')
+def sync_failure(body:SyncFailure):
+    with store.lock,store.db:
+        if not store.db.execute("SELECT 1 FROM calendar_sync WHERE id=? AND status='pending'",(body.id,)).fetchone():raise HTTPException(404,'Pending operation not found')
+        # Never persist provider bodies or credentials supplied by the browser.
+        store.db.execute('INSERT INTO calendar_sync_log VALUES(?,1,?,?) ON CONFLICT(id) DO UPDATE SET attempts=attempts+1,error=excluded.error,at=excluded.at',(body.id,'Provider write failed. Reconnect, refresh and review conflicts.',local_now().isoformat(timespec='seconds')))
+    return dict(pending=True)
+
+class Resolution(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    id:str
+    revision:int
+    choice:str
+
+@router.post('/calendar/resolve')
+def resolve(body:Resolution):
+    if body.choice not in ('local','remote'):raise HTTPException(422,'Choose local or remote')
+    with store.lock,store.db:
+        record=store.db.execute('SELECT payload FROM calendar_conflicts WHERE id=?',(body.id,)).fetchone()
+        if not record:raise HTTPException(404,'Conflict no longer exists')
+        conflict=json.loads(record[0]);s=store.state();e=next((e for e in s['meetings'] if e['id']==body.id),None)
+        if not e or e.get('revision',0)!=body.revision or conflict['revision']!=body.revision:raise HTTPException(409,'Meeting changed. Refresh the provider before resolving.')
+        remote=conflict['remote']
+        if not remote:raise HTTPException(409,'Remote event is missing. It will not be recreated automatically. Review the original in Google Calendar.')
+        pending=[(i,json.loads(p)) for i,p in store.db.execute("SELECT id,payload FROM calendar_sync WHERE status='pending'") if json.loads(p)['row']['id']==body.id]
+        e['updated']=remote.get('updated')
+        if body.choice=='remote':
+            for key in ('time','end','title','allDay','timezone','location','recurringEventId'):
+                if key in remote:e[key]=remote[key]
+            e['syncStatus']='Synchronized'
+            for i,_ in pending:store.db.execute("UPDATE calendar_sync SET status='superseded' WHERE id=?",(i,))
+        else:
+            for i,p in pending:
+                p['row']['updated']=remote.get('updated');store.db.execute('UPDATE calendar_sync SET payload=? WHERE id=?',(json.dumps(p),i))
+        e['revision']=e.get('revision',0)+1
+        s.setdefault('calendarChanges',[]).insert(0,dict(id=e['id'],action='Conflict resolved: '+body.choice,title=e['title'],time=e['time'],client=e['client'],site=e['site'],at=local_now().isoformat(timespec='seconds')))
+        store.db.execute('UPDATE state SET content=? WHERE id=1',(json.dumps(s),))
+        store.db.execute('DELETE FROM calendar_conflicts WHERE id=?',(body.id,))
+    from server import get
+    return get()
+
+
+@router.post('/calendar/reminder')
+def reminder(body:dict):
+    from meeting_plans import principal
+    if body.get('action') not in ('Dismiss','Snooze') or not isinstance(body.get('key'),str) or len(body['key'])>1024:raise HTTPException(422,'Invalid reminder')
+    now=local_now()
+    with store.lock,store.db:
+        store.db.execute('INSERT OR REPLACE INTO calendar_reminders VALUES(?,?,?,?,?)',(principal.get(),body['key'],body['action'],(now+dt.timedelta(minutes=5)).isoformat(),now.isoformat()))
+    return {'saved':True}

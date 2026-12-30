@@ -34,3 +34,14 @@ test('all-day end is exclusive and deletion of absent event is idempotent', asyn
   assert.deepEqual(payload.end,{date:'2027-01-04'});
   await synchronizeEvent(event(),true,'test-token',async ()=>({ok:false,status:410}));
 });
+
+import {normalizeEvents} from '../calendarRead.ts';
+test('provider revision mismatch blocks writes',async()=>{
+ const calls=[];
+ await assert.rejects(synchronizeEvent({...event(),googleId:'abc',updated:'old'},false,'test',async(url,o)=>{calls.push(o.method);return {ok:true,json:async()=>({updated:'new'})}}),/changed/);
+ assert.deepEqual(calls,[undefined]);
+});
+test('recurring occurrence crosses year in IST and respects calendar scope',()=>{
+ const [row]=normalizeEvents([{id:'x',recurringEventId:'series',start:{dateTime:'2031-12-31T20:00:00Z'}}],[],[{googleId:'x',id:'other'}],'second');
+ assert.equal(row.time,'2032-01-01T01:30');assert.equal(row.external,true);assert.equal(row.recurringEventId,'series');
+});

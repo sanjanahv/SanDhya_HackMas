@@ -1,3 +1,5 @@
+import {CalendarConnection,flushCalendar} from './CalendarConnection';
+import {calendarConnection} from './api';
 import {
   AssistantSettings,
   options,
@@ -686,17 +688,14 @@ function App() {
             conflictReviewed=true;
           }
         }
-        const synchronize = kind === "meetings" && !!(item.googleId || linked);
+        const synchronize = kind === "meetings" && !!(item.googleId || item.syncStatus==="Pending" || (linked && confirm("Sync this appointment and its notes to Google Calendar?")));
         if (complete) {
-          data(await api("change", { kind, row: item, complete, reassign, sync: synchronize }));
+          data(await api("change", { kind, row: item, complete, reassign, sync: synchronize, syncCalendar: calendarConnection().calendarId }));
           fly({ ...site(item.site) });
-        } else data(await api("change", { kind, row: item, delete: del, sync: synchronize, conflictReviewed }));
+        } else data(await api("change", { kind, row: item, delete: del, sync: synchronize, syncCalendar: calendarConnection().calendarId, conflictReviewed }));
         if (synchronize) {
           try {
-            for (const operation of await api('calendar-sync')) {
-              await sync(operation.row, operation.remove);
-              data(await api('calendar-sync', { id: operation.id, googleId: operation.row.googleId || '' }));
-            }
+            await flushCalendar(data);
           } catch {
             note('Saved locally. Calendar sync is pending; reconnect to retry.');
             return;
@@ -1290,39 +1289,7 @@ function App() {
           </>
         );
       case "Calendar connection":
-        return (
-          <>
-            <p>
-              When connected, questions check your primary Google Calendar
-              within one year of today in both directions. Titles, dates and
-              matched client IDs are processed locally. New and edited meetings
-              and notes sync to Google. External Google events stay read-only
-              here.
-            </p>
-            {d.google ? (
-              <button
-                className="primary"
-                onClick={async () => {
-                  try {
-                    await connect(d.google);
-                    for (const operation of await api('calendar-sync')) {
-                      await sync(operation.row, operation.remove);
-                      data(await api('calendar-sync', { id: operation.id, googleId: operation.row.googleId || '' }));
-                    }
-                    link(true);
-                    close();
-                  } catch (e) {
-                    note(e.message);
-                  }
-                }}
-              >
-                Connect Google Calendar
-              </button>
-            ) : (
-              <p>Demo mode · Set GOOGLE_CLIENT_ID in .env to enable OAuth.</p>
-            )}
-          </>
-        );
+        return <CalendarConnection data={d} onState={data} onLinked={link} onError={note}/>;
       default:
         return editor();
     }

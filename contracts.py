@@ -1,7 +1,7 @@
 """Mutation validation shared by HTTP and direct callers."""
 import datetime as dt
 from typing import Literal
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, ValidationError,Field
 from fastapi import HTTPException
 
 class ChangeRequest(BaseModel):
@@ -12,13 +12,14 @@ class ChangeRequest(BaseModel):
     reassign: bool = False
     sync: bool = False
     conflictReviewed: bool = False
+    syncCalendar:str=Field(default='primary',min_length=1,max_length=500)
     class Config:
         extra='forbid'
 
 FIELDS={
  'clients':set('id name phone email notes site stage demo revision'.split()),
  'sites':set('id name number area record polygon lat lon status client interests soldAt revision'.split()),
- 'meetings':set('id title time end timezone allDay client site notes completed outcome googleId external origin link updated demo choosing revision syncStatus remoteStatus'.split()),
+ 'meetings':set('id title time end timezone allDay client site notes location completed outcome googleId calendarId recurringEventId external origin link updated demo choosing revision syncStatus remoteStatus'.split()),
 }
 
 def validate_change(body,s):
@@ -42,9 +43,9 @@ def validate_change(body,s):
     elif kind=='sites' or body.get('delete'):raise HTTPException(404,'Record not found')
     merged={**(old or {}),**row}
     if old:
-        protected={'clients':{'demo'},'sites':{'name','number','area','record','polygon','lat','lon','soldAt'},'meetings':{'completed','outcome','googleId','external','origin','link','updated','demo','syncStatus'}}[kind]
+        protected={'clients':{'demo'},'sites':{'name','number','area','record','polygon','lat','lon','soldAt'},'meetings':{'completed','outcome','googleId','calendarId','recurringEventId','external','origin','link','updated','demo','syncStatus','remoteStatus'}}[kind]
         if any(k in row and row[k]!=old.get(k) for k in protected):raise HTTPException(422,'Read-only record field')
-    elif kind=='meetings' and any(row.get(k) for k in ('completed','outcome','googleId','external')):raise HTTPException(422,'Meeting outcomes and remote IDs are assigned by the server')
+    elif kind=='meetings' and any(row.get(k) for k in ('completed','outcome','googleId','calendarId','recurringEventId','external','syncStatus','remoteStatus','updated')):raise HTTPException(422,'Meeting outcomes and remote IDs are assigned by the server')
     clients={c['id'] for c in s['clients']};sites={t['id'] for t in s['sites']}
     if kind=='clients':
         if not isinstance(merged.get('name'),str) or not merged['name'].strip():raise HTTPException(422,'Enter a client name')

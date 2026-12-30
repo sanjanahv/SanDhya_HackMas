@@ -112,7 +112,8 @@ def _change(body):
    current=next(x for x in a if x['id']==r['id'])
    current['revision']=(original or {}).get('revision',0)+1
   if kind=='meetings' and body.get('sync'):
-   if not body.get('delete'):current['syncStatus']='Pending'
+   r['calendarId']=(before or {}).get('calendarId') or ('primary' if (before or {}).get('googleId') else body.get('syncCalendar','primary'))
+   if not body.get('delete'):current.update(syncStatus='Pending',calendarId=r['calendarId'])
    payload=dict(row=r,remove=body.get('delete',False))
    db.execute('INSERT INTO calendar_sync VALUES(?,?,?,?)',(uuid.uuid4().hex,json.dumps(payload),'pending',dt.datetime.now(ledger.IST).isoformat()))
   save(s)
@@ -125,7 +126,7 @@ def pending_sync():
 
 @app.post('/api/calendar-sync')
 def acknowledge_sync(body:dict):
- if set(body)!={'id','googleId'} or not isinstance(body['id'],str) or not isinstance(body['googleId'],str):raise HTTPException(422,'Invalid sync receipt')
+ if (set(body)-{'id','googleId','updated'} or not {'id','googleId'}<=set(body)) or not isinstance(body['id'],str) or not isinstance(body['googleId'],str):raise HTTPException(422,'Invalid sync receipt')
  with lock,db:
   row=db.execute("SELECT payload FROM calendar_sync WHERE id=? AND status='pending'",(body['id'],)).fetchone()
   if not row:raise HTTPException(404,'Sync operation not found')
@@ -136,7 +137,14 @@ def acknowledge_sync(body:dict):
   if event and not payload['remove']:
    remaining=[json.loads(p) for k,p in db.execute("SELECT id,payload FROM calendar_sync WHERE status='pending' AND id!=?",(body['id'],))]
    newer=any(p['row']['id']==event['id'] for p in remaining)
+   event['calendarId']=payload['row'].get('calendarId','primary');event['lastSyncedAt']=local_now().isoformat(timespec='seconds')
+   if isinstance(body.get('updated'),str):event['updated']=body['updated']
    event['googleId']=body['googleId'];event['syncStatus']='Pending' if newer else 'Synchronized';event['revision']=event.get('revision',0)+1
+   for pending_id,pending_payload in db.execute("SELECT id,payload FROM calendar_sync WHERE status='pending' AND id!=?",(body['id'],)).fetchall():
+    pending=json.loads(pending_payload)
+    if pending['row']['id']==event['id']:
+     pending['row'].update(googleId=body['googleId'],calendarId=event['calendarId'],updated=event.get('updated'))
+     db.execute('UPDATE calendar_sync SET payload=? WHERE id=?',(json.dumps(pending),pending_id))
    db.execute('update state set content=?',(json.dumps(s),))
   db.execute("UPDATE calendar_sync SET status='done' WHERE id=?",(body['id'],))
  return get()
@@ -388,7 +396,7 @@ def ask(body:dict):
  google=body.get('google')
  if google:
   try:
-   if not isinstance(google,dict) or set(google)!={'from','until','events'} or not isinstance(google['events'],list) or len(google['events'])>2000:raise ValueError()
+   if not isinstance(google,dict) or (set(google)-{'from','until','events','calendarId'} or not {'from','until','events'}<=set(google)) or not isinstance(google['events'],list) or len(google['events'])>2000:raise ValueError()
    start,end=dt.date.fromisoformat(google['from']),dt.date.fromisoformat(google['until'])
    if not 0<(end-start).days<=736:raise ValueError()
    ids=set()
@@ -400,7 +408,7 @@ def ask(body:dict):
     if event['site'] and not any(t['id']==event['site'] for t in s['sites']):raise ValueError()
   except (ValueError,TypeError,KeyError):raise HTTPException(422,'Invalid browser calendar window')
   # De-duplicate synced events, including ones moved or removed remotely.
-  s['meetings']=[e for e in s['meetings'] if not e.get('googleId') or (not google['from']<=e['time'][:10]<=google['until'] and not any(g.get('googleId')==e['googleId'] for g in google['events']))]+google['events']
+  s['meetings']=[e for e in s['meetings'] if not e.get('googleId') or e.get('calendarId','primary')!=google.get('calendarId','primary') or (not google['from']<=e['time'][:10]<=google['until'] and not any(g.get('googleId')==e['googleId'] for g in google['events']))]+google['events']
   s['googleLive']=True
  ctx=body.get('context') or {}
  if any(k in ctx and not isinstance(ctx[k],str) for k in ('id','site','photo','thread')):raise HTTPException(422,'Invalid reference')

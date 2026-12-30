@@ -38,3 +38,7 @@ Branch: feature/phase6-calendar. Push feature branches only; do not merge main.
   calendar transport tests passed; TypeScript passed. Phase 6 is not complete.
 - Next chunk: calendar provider selection/disconnection, sync state/recovery and
   conflict resolution, followed by reminders and expanded agenda testing.
+
+## After bd460cf
+
+CalendarConnection, CalendarTools, API and server now support selection, provider revision checks, retry history and explicit resolution, seven-day agenda, working hours and browser reminders. Added sync log and conflicts tables. Reconnect and refresh to recover pending operations. Missing remote events require manual review. 49 backend checks passed, two model checks skipped, seven mocked provider tests and typecheck passed. Live OAuth, series edits, provider reminders, full conversational editing and restart acceptance remain unverified or incomplete.
