@@ -106,6 +106,8 @@ class VoiceTests(unittest.TestCase):
             server.save(record)
             ctx={'voice':True,'thread':uuid.uuid4().hex}
             def ask(q):return server.ask(dict(q=q,context=ctx))
+            self.assertEqual(ask("Find properties in UnregisteredLayout")['kind'],'unavailable')
+            self.assertIn(site,ask("Find plots near Park")['sites'])
             digits=' '.join('zero one two three four five six seven eight nine'.split()[int(n)] for n in key)
             self.assertEqual(ask('show LX '+digits).get('sites'),[site])
             query=rand.choice(['Next appointment with ','Umm when is my next meeting with '])+name

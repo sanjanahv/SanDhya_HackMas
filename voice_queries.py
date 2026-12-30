@@ -39,6 +39,7 @@ def normalize_voice(raw, state):
         if key:
             vocabulary.setdefault((key[1].lower(),int(key[2])), []).append(site['id'])
     prefixes = set(p for p,n in vocabulary) | {'bda'}
+    q = re.sub(r'\b('+'|'.join(sorted(prefixes))+r')(?=\d)',r'\1 ',q)
     def identifier(m):
         label, digits = m[1], number(m[2])
         if label not in prefixes:
@@ -81,7 +82,9 @@ def constraints(q, state):
             if similar:
                 return reply('Please confirm the recorded location.','clarify',
                              choices=[q[:loc.start(2)]+p for p in sorted(similar)[:4]])
-            return None
+            if re.search(r'\b(?:trees?|gate|scooter|walls?|road|car|house|building|photos?|landmark|vegetation|fence)\b',key):
+                return None
+            return reply('No matching recorded layout. Check the spelling or location.','unavailable')
         hits = [t['id'] for t in state['sites'] if key in t['name'].casefold()
                 and (not loc[1] or t['status'].lower()==loc[1])]
         return reply(f'{len(hits)} results by recorded layout. Distance is unverified.',sites=hits)

@@ -1,7 +1,7 @@
 import { synchronizeEvent } from "./calendarSync";
 import { normalizeEvents } from "./calendarRead";
 export const base = import.meta.env.VITE_BACKEND || "";
-export async function api(path: string, body?: any) {
+export async function api(path: string, body?: any, signal?: AbortSignal) {
   if (path === 'change' && body?.row) {
     const { phase, choosing, stage, ...row } = body.row;
     if (body.kind === 'meetings') {
@@ -13,7 +13,7 @@ export async function api(path: string, body?: any) {
     base + "/api/" + path,
     body
       ? {
-          signal: AbortSignal.timeout(30000),
+          signal: signal ? AbortSignal.any([signal,AbortSignal.timeout(30000)]) : AbortSignal.timeout(30000),
           method: "POST",
           ...(body instanceof FormData
             ? { body }

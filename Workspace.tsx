@@ -5,7 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Images,
-  Mic,
+  Mic, SlidersHorizontal,
   Search,
   Users,
   X,
@@ -18,7 +18,7 @@ export function AskBar({
   type,
   results,
   clear,
-  voice,
+  voice, settings,
   search,
   clients,
   modal,
@@ -46,10 +46,10 @@ export function AskBar({
     return () => document.removeEventListener("keydown", shortcut);
   }, [modal, listener]);
   const examples = [
-    { icon: CalendarDays, label: "When is my next meeting?" },
-    { icon: History, label: "Who bought the last plot?" },
-    { icon: Images, label: "Show me the plot with a red scooter" },
-    { icon: Users, label: "Which clients are confirmed?" },
+    { icon: CalendarDays, label: "Upcoming meetings" },
+    { icon: History, label: "Latest sale" },
+    { icon: Images, label: "Property photographs" },
+    { icon: Users, label: "Confirmed clients" },
   ];
   const term = q.trim().toLowerCase();
   const items =
@@ -141,6 +141,7 @@ export function AskBar({
       ) : (
         <kbd>Ctrl K</kbd>
       )}
+      <button type="button" title="Voice settings" onClick={()=>{expand(false);settings()}}><SlidersHorizontal/></button>
       <button
         type="button"
         title="Voice search"

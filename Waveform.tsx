@@ -14,39 +14,17 @@ export async function decodeTrack(track: Track, blob: Blob) {
 
 export function Waveform({
   track,
-  mic = false,
+  mic,
 }: {
   track?: Track;
-  mic?: boolean;
+  mic?: {current:number};
 }) {
   const bars = useRef<HTMLDivElement>(null),
     clock = useRef<HTMLTimeElement>(null);
   useEffect(() => {
-    let disposed = false,
-      stream: MediaStream,
-      ctx: AudioContext,
-      analyser: AnalyserNode;
-    const start = performance.now(),
-      buffer = new Float32Array(1024);
-    const levels = Array(44).fill(0);
-    async function listen() {
-      try {
-        ctx = new AudioContext();
-        await ctx.resume();
-        if (disposed) return;
-        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        if (disposed) {
-          stream.getTracks().forEach((t) => t.stop());
-          return;
-        }
-        analyser = ctx.createAnalyser();
-        analyser.fftSize = buffer.length;
-        ctx.createMediaStreamSource(stream).connect(analyser);
-      } catch {
-        /* Speech recognition can still run without a level meter. */
-      }
-    }
-    if (mic) void listen();
+    let disposed=false;
+    const start=performance.now();
+    const levels=Array(44).fill(0);
     function tick() {
       if (disposed || !bars.current || !clock.current) return;
       const time = mic
@@ -54,10 +32,9 @@ export function Waveform({
         : track?.audio.currentTime || 0;
       let energy = 0,
         n = 0;
-      if (analyser) {
-        analyser.getFloatTimeDomainData(buffer);
-        for (const v of buffer) energy += v * v;
-        n = buffer.length;
+      if(mic){
+        energy=mic.current**2;
+        n=1;
       } else if (track?.samples && !track.audio.paused) {
         const end = Math.floor(time * track.rate);
         for (
@@ -83,8 +60,6 @@ export function Waveform({
     return () => {
       disposed = true;
       clearInterval(timer);
-      stream?.getTracks().forEach((t) => t.stop());
-      void ctx?.close();
     };
   }, [track, mic]);
   return (

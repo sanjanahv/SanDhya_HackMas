@@ -1,15 +1,11 @@
-import { options } from "./AssistantSettings";
-import { Waveform, decodeTrack, type Track } from "./Waveform";
-import React, { useState, useEffect } from "react";
+import { VoiceAssistant } from "./VoiceAssistant";
+import React, { useState } from "react";
 import {
   CalendarDays,
-  Volume2,
-  Square,
-  VolumeX,
   ChevronRight,
   ArrowRight,
 } from "lucide-react";
-import { base, fmt, hour } from "./api";
+import { fmt, hour } from "./api";
 const hue = {
   Confirmed: "Sold",
   Rejected: "Available",
@@ -25,66 +21,6 @@ export function Stage({ value }) {
       {value || "New"}
     </span>
   );
-}
-let current: HTMLAudioElement = null,
-  request = 0;
-export function hush() {
-  request++;
-  if (current) {
-    current.pause();
-    current.src = "";
-    current = null;
-  }
-  window.speechSynthesis?.cancel();
-}
-function player(text, done, setTrack) {
-  hush();
-  const id = request;
-  function browserVoice() {
-    if (id !== request) return;
-    const synth = window.speechSynthesis;
-    const voice = synth
-      ?.getVoices()
-      .find(
-        (v) =>
-          /^en/.test(v.lang) &&
-          /zira|samantha|susan|female|aria|jenny|heera|sonia/i.test(v.name),
-      );
-    if (!voice) {
-      done("Tap Replay to hear the answer");
-      return;
-    }
-    const u = new SpeechSynthesisUtterance(text);
-    u.voice = voice;
-    u.onend = () => done("");
-    u.onerror = () => done("Tap Replay to try again");
-    synth.speak(u);
-  }
-  const audio = (current = new Audio());
-  fetch(base + "/api/speak", {
-    method: "POST",
-    body: JSON.stringify({ text, cloud: options().voice === true }),
-    headers: { "Content-Type": "application/json" },
-  })
-    .then((r) => {
-      if (!r.ok) throw Error();
-      return r.blob();
-    })
-    .then((blob) => {
-      if (id !== request) return;
-      const url = URL.createObjectURL(blob);
-      const track = { audio };
-      setTrack(track);
-      void decodeTrack(track, blob).catch(() => {});
-      audio.src = url;
-      audio.onended = () => {
-        URL.revokeObjectURL(url);
-        done("");
-      };
-      audio.onpause = () => URL.revokeObjectURL(url);
-      return audio.play();
-    })
-    .catch(browserVoice);
 }
 function full(iso) {
   return fmt(iso, {
@@ -104,33 +40,8 @@ export function Answer({
   choose,
   search,
   go,
-  children,
+  children, v, data,
 }) {
-   const [sound, mute] = useState(localStorage.readAnswers === "on");
-  const [track, setTrack] = useState<Track>(null);
-  const [playing, play] = useState(false),
-    [error, err] = useState("");
-  function read() {
-    setTrack(null);
-    play(true);
-    err("");
-    player(
-      a.text,
-      (msg) => {
-        play(false);
-        err(msg);
-      },
-      setTrack,
-    );
-  }
-  function stop() {
-    hush();
-    play(false);
-  }
-  useEffect(() => {
-    if (sound && a.kind !== "visual") read();
-    return hush;
-  }, [a]);
   const [count, more] = useState(6);
   return (
     <>
@@ -138,20 +49,7 @@ export function Answer({
         <div className="row">
           <small>
             {a.source} {a.engine && "· " + a.engine}
-            {sound && " · AI-generated voice"}
           </small>
-          <button
-            title={sound ? "Mute spoken answers" : "Enable spoken answers"}
-            onClick={() => {
-              if (sound) stop();
-              else read();
-              localStorage.readAnswers = sound ? "off" : "on";
-              mute(!sound);
-            }}
-          >
-            {sound ? <Volume2 /> : <VolumeX />}
-            {sound ? "Voice on" : "Muted"}
-          </button>
         </div>
         <h3>{a.text}</h3>
         {a.projects?.map((p) => (
@@ -160,19 +58,7 @@ export function Answer({
           </p>
         ))}
         {a.warning && <p>{a.warning}</p>}
-        <div className="audioRow">
-          <button className="audioCtl" onClick={playing ? stop : read}>
-            {playing ? <Square /> : <Volume2 />}
-            {playing ? "Stop" : "Replay"}
-          </button>
-          {playing &&
-            (track ? (
-              <Waveform track={track} />
-            ) : (
-              <small>Preparing voice…</small>
-            ))}
-        </div>
-        {error && <small>{error}</small>}
+        <VoiceAssistant v={v} data={data} inline />
       </div>
       {children}
       {a.draft && (
