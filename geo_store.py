@@ -60,7 +60,7 @@ def photo(m,site_ids):
     links={}
     k=m.get('site')
     if k in site_ids:
-        links[k]=dict(status='confirmed' if m.get('manual') else 'suggested',source='Import',verified=False,
+        links[k]=dict(status='confirmed' if m.get('manual') or not m.get('ref') else 'suggested',source='Import' if m.get('manual') else 'Legacy CRM ID',verified=False,
                       at=m.get('linkedAt'),revision=0,note='Explicit selection' if m.get('manual') else 'Legacy ID')
     for k in m.get('suggestions',[]):
         if k in site_ids and k not in links:

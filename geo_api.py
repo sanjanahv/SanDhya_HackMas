@@ -46,3 +46,29 @@ def measure(body:dict):
         legs=[distance(a,b) for a,b in zip(pts,pts[1:])]
         return dict(metres=sum(legs),legs=legs)
     except (KeyError,ValueError,IndexError,TypeError,OverflowError):raise HTTPException(422,'Check coordinates and polygon intersections')
+
+
+@router.post('/{tool}')
+def spatial(tool:str,body:dict):
+    import geo_search as geo
+    from geo_routes import plan
+    try:
+        with store.lock:
+            sites=store.state()['sites']
+            geo_store.decorate(store.db,sites,[])
+        places=geo.catalog()
+        if tool=='search':return dict(results=geo.query(sites,body,places))
+        if tool=='nearby':
+            pt=valid(body)
+            if not pt:raise ValueError('Select a valid point')
+            return dict(places=places.nearby(pt),categories=sorted(places.categories))
+        if tool=='lookup':return geo.lookup(body['text'],sites,places)
+        if tool=='route':
+            points={s['id']:dict(**geo.position(s),id=s['id']) for s in sites if geo.position(s)}
+            stops=[points[k] for k in body['ids']]
+            if body.get('start'):stops.insert(0,valid(body['start']))
+            if body.get('end'):stops.append(valid(body['end']))
+            return plan(stops,body.get('optimize') is True,body.get('keepEnd') or bool(body.get('end')),body.get('mode'))
+        raise HTTPException(404)
+    except ValueError as e:raise HTTPException(422,str(e))
+    except (TypeError,KeyError,IndexError,AttributeError,OverflowError):raise HTTPException(422,'Invalid spatial query')

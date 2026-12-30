@@ -24,9 +24,9 @@ def reference_ids(a,s):
     ids=dict(clients=a.get('clients',[]),sites=a.get('sites',[]),
              meetings=[r['id'] for r in a.get('events',[])],photos=[r['id'] for r in a.get('photos',[])])
     if ids['photos']:
-        links={p['id']:p['site'] for p in s['photos']}
+        links={p['id']:p.get('sites',[p['site']]) for p in s['photos']}
         valid={t['id'] for t in s['sites']}
-        ids['sites']=ordered([links[k] for k in ids['photos'] if links.get(k) in valid])
+        ids['sites']=ordered([v for k in ids['photos'] for v in links.get(k,[]) if v in valid])
     return ids
 
 def remember(m,a,s,q):
@@ -70,7 +70,7 @@ def ground(a,s):
 
 def localize(out,lang,s):
     out['language']=lang
-    if lang not in ('kn','hi'):return out
+    if lang not in ('kn','hi') or out.get('spatial'):return out
     kn=lang=='kn'
     clients={c['id']:c for c in s['clients']}
     name=lambda k:clients.get(k,{}).get('name','')
@@ -190,7 +190,7 @@ def scope_query(q,m,s,rank):
 
 def linked_visual(q,s,sites,rank):
     import visual_search as vs
-    allowed={p['id'] for p in s['photos'] if p['site'] in sites}
+    allowed={p['id'] for p in s['photos'] if any(k in sites for k in p.get('sites',[p['site']]))}
     query=re.sub(r'\b(which|of|these|those|properties|only|ones|that|have|has|show|me|the)\b',' ',q)
     ranked=rank(query,allowed,all_scores=True)
     if re.search(r'\b(exclude|without)\b',q):
@@ -448,7 +448,11 @@ def run(raw,s,rank,ctx,options,root):
             discard_preview=(re.search(r'\b(?:discard|cancel|stop)\b',q) and
                              re.search(r'\b(?:plan|preview|proposal|proposed)\b',q))
             result=None if discard_preview else calendar_conversation.route(q,s,m,bool(ctx.get('thread')))
+            if not result and not discard_preview:
+                import geo_dialogue
+                result=geo_dialogue.route(raw,s,m,ctx)
             if not result:result=route(q,s,m,rank,ctx,options,root)
+            if not (result or {}).get('spatial'):m.geo={}
         except IndexError:
             if ctx.get('voice'):
                 m.previous={};m.revisions={};m.voice_selection={}

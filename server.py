@@ -56,6 +56,15 @@ def change(body:dict):
 def _change(body):
   s=state()
   from contracts import validate_change
+  if body.get('kind')=='sites' and isinstance(body.get('row'),dict):
+   row=body['row'].copy()
+   row.pop('geo',None)
+   current=next((t.copy() for t in s['sites'] if t['id']==row.get('id')),None)
+   if current:
+    geo_store.decorate(db,[current],[])
+    for k in ('lat','lon'):
+     if k in row and row[k]==current.get(k):row.pop(k)
+   body=dict(body,row=row)
   original,merged=validate_change(body,s)
   if body['kind']=='meetings' and original and (original.get('googleId') or original.get('syncStatus')) and not calendar_api.owns(original['id']):
    raise HTTPException(403,'Only the linked calendar owner can modify this appointment.')
