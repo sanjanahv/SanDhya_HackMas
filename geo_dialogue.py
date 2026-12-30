@@ -5,6 +5,8 @@ from difflib import SequenceMatcher
 from geo_core import distance, valid
 from geo_search import catalog, position, query, default_radius
 from geo_routes import plan
+from geo_roads import roads, key as road_key
+from geo_areas import areas, destination
 from nlp_reports import active, reply
 from voice_queries import number, NUM
 
@@ -30,6 +32,10 @@ INTEREST=r'interested|linked clients?|associated|clients? for (?:this|that|it|th
 
 def normalize(text):
     q=text.casefold().strip(' .?!।')
+    q=re.sub(r'["“”‘’]|(?<!\w)\'|\'(?!\w)', '', q)
+    q=re.sub(r'\bout (?=(?:available |reserved |sold )?(?:plots?|sites?|properties)\b)', 'our ', q)
+    q=re.sub(r'\b(?:in and around|in the vicinity of|in proximity to|near to)\b','near',q)
+    q=re.sub(r'\bvacant\b','available',q)
     for english,words in WORDS.items():
         for w in words:
             if w.isascii():q=re.sub(r'\b'+w+r'\b',english,q)
@@ -51,6 +57,27 @@ def label(d,miles=False):
 
 def unavailable(text):
     return reply(text,'clarify',spatial=True)
+
+
+def road_reference(q):
+    """Resolve a named destination, keeping generic surface descriptions visual."""
+    q=re.sub(r'(?:,\s*|\s+)(?:please|only|on (?:the )?map)$','',q)
+    matches=list(re.finditer(r'\b(?:near(?:by)?|next to|close to|along|around|beside|on|from|of|to|by|at)\s+',q))
+    if not matches:return ''
+    tail=q[matches[-1].end():].strip()
+    tail=re.sub(r'^(?:the|a|an)\s+','',tail)
+    tail=re.split(r'\s+within\s+\d',tail)[0]
+    if len(tail.split())<2:return ''
+    if re.fullmatch(r'(?:(?:major|main|wide|narrow|paved|unpaved|mud|dirt|gravel|tar|busy|empty|concrete|asphalt|two lane|four lane) )+roads?',tail):
+        return ''
+    network=roads()
+    road=network.resolve(tail) if network else None
+    if road:return road
+    if re.search(r'\s(?:road|street|avenue|highway|boulevard|flyover|expressway|lane)$',road_key(tail)):
+        # A configured point landmark may still be available for this name.
+        if tail not in catalog().names:
+            raise ValueError('I can’t locate “'+tail+'” in the offline road map. Try another road name or select a point in Map tools.')
+    return ''
 
 
 def locality(q,sites):
@@ -84,6 +111,11 @@ def answer(q,s,m,ctx):
     sites=s['sites']
     index={r['id']:r for r in sites}
     has_points=any(position(r) for r in sites)
+    bounds=[]
+    if has(PROPERTY) and has('near|nearby|within|around|next to|close to|nearest|closest|along'):
+        from inventory_queries import size_filters, recorded
+        q,bounds=size_filters(re.sub(r'(?<=\d),(?=\d{3}\b)','',q.replace('²','2').replace('sq.','sq')))
+        q=' '.join(q.split())
     if has('lakh|crore|rupees?|inr|price|budget|sq ft|dimensions?|feet|facing'):return
     mentioned=re.findall(r'(?<!\w)[a-z]{2,12}-\d+[a-z0-9]*(?!\w)',q)
     if any(k not in {i.casefold() for i in index} for k in mentioned):return
@@ -99,6 +131,23 @@ def answer(q,s,m,ctx):
     interest=has(INTEREST)
     photos=has('photos?|photographs?|images?|pictures?')
     verified=has('verified (?:geographical |geographic )?(?:locations?|data|coordinates?|gps|pins?)')
+    target=destination(q,DIST) if (scope or compare) and not (visit or current or region) else ''
+    directory=areas() if target else None
+    area=directory.find(target) if directory else None
+    if not area and target and has('area|locality|neighbou?rhood') and has('and|with'):
+        parts=re.split(r'\s+(?:and|with)\s+',target,maxsplit=1)
+        if len(parts)>1 and directory and directory.find(re.sub(r'\s+(?:area|locality|neighbou?rhood)$','',parts[0])):
+            return unavailable('Search around one area first, then narrow those plots by another condition.')
+    road=road_reference('near '+target if target else q) if not area and (scope or compare) and not visit else ''
+    if road:nearby=True
+    client_list=scope and (nearby or nearest) and has('who|clients|customers|people') and not photos and not has('visited|shown|bought|sold to|own|owners?|legal|legally')
+    if client_list:interest=False
+    if nearby and not (road or area or units or nearest or current or region or compare or visit or verified or interest
+                       or mentioned or has(r'on (?:the )?map|available|reserved|sold')
+                       or any(has('(?:'+pattern+')s?') for pattern in CATEGORIES.values())):
+        from visual_search import describes_scene
+        if describes_scene(q):
+            return
     follow=(prior or isinstance(mapctx.get('results'),list)) and has('another|only|them|ones|it|its|this|these|previous|those|why|exclude|available|which')
     if photos and verified and has('without|missing|unverified'):
         results=[dict(id=p['id'],score=None) for p in s['photos'] if not (p.get('geo',{}).get('display') or {}).get('verified')]
@@ -116,8 +165,18 @@ def answer(q,s,m,ctx):
     if not (units or nearest or current or region or compare or visit or verified or follow or
             scope and (nearby or has('in|layout|location|on map|on the map')) or (interest and selected)):return
     if not scope and not follow and not (nearest or current or compare or region or visit or verified or interest or units or has('only|these|ones')):return
-    loc,local_ids=locality(q,sites) if scope else ('',set())
-    if loc and not any(position(index[k]) for k in local_ids) and not units:return
+    loc,local_ids=locality(q,sites) if scope and not road and not area else ('',set())
+    if scope and target and not area and not road and not current and not has('away from'):
+        from inventory_queries import place_index
+        from nlp_entities import fold
+        labels=tuple((t['id'],t.get('name') or '',t.get('locality') or '') for t in sites)
+        exact=dict(place_index(labels)).get(fold(target))
+        if exact:loc,local_ids=target,exact
+        elif loc and has(r'area|locality|neighbou?rhood') and not has(r'in '+re.escape(loc)):
+            return unavailable('I can’t verify that full area name. Please check the spelling or select a map point.')
+    if loc and not any(position(index[k]) for k in local_ids) and not units:
+        if nearby or nearest:return unavailable('The recorded locality has no usable property pins for a distance search.')
+        return
     if len(re.findall(r'\b(?:available|reserved|sold)\b',q))>1 and has('or|and'):
         return unavailable('Choose a single availability filter for this spatial search.')
     if not (nearest or current or compare or visit or verified or region or units or nearby or follow or interest or has('on (?:the )?map')):
@@ -171,14 +230,30 @@ def answer(q,s,m,ctx):
                      ' straight-line. Heuristic only, no calendar change.',sites=ids,geographic=dict(route=trip,ids=ids),spatial=True)
     cats=sorted((hit.start(),key) for key,pattern in CATEGORIES.items() if (hit:=has('(?:'+pattern+')s?')))
     places=catalog()
-    named=None
-    if not loc and (nearby or nearest or compare or units):
-        tail=re.split(r'\b(?:near|to|from|of|around)\s+',q)[-1].strip()
+    named=area
+    if area:
+        if has('away from'):return unavailable('Specify a radius around the area to search nearby plots.')
+        cats=[]
+    elif road:
+        cats=[]
+        if compare:
+            if not anchor:return unavailable('Select a property as a reference first.')
+            network=roads()
+            d,pt=network.nearest(anchor,road,network.segments(road))
+            return reply(f'{focus} is about {label(d,miles)} straight-line from the nearest mapped segment of {road}. '
+                         'Recorded pin and road positions are approximate. © OpenStreetMap contributors.',
+                         sites=[focus],spatial=True,geographic=dict(ids=[focus],places=[pt]))
+    elif not loc and (nearby or nearest or compare or units):
+        tail=target or re.split(r'\b(?:near|to|from|of|around)\s+',q)[-1].strip()
         tail=re.sub(r'^(?:the|an?|both) ','',tail)
         matches=places.names.get(tail,[])
         if len(matches)>1:return unavailable('Multiple landmarks share that name. Select a specific point using local search.')
-        if not matches and not units and not cats and has('trees?|gates?|scooters?|walls?|roads?|cars?|houses?|buildings?|vegetation|fences?'):return
+        if not matches and not units and not cats and has('trees?|gates?|scooters?|walls?|cars?|houses?|buildings?|vegetation|fences?|(?:paved|unpaved|mud|wide|narrow|dirt|gravel|concrete|tar) roads?'):return
         if matches:named=matches[0];cats=[]
+        elif target and not cats and not current and not known and not has('this|previous|another|it|selected|that|nearby|them|ones|here'):
+            suggestions=directory.suggest(target) if directory else []
+            if suggestions:return unavailable('Please confirm the area name. Possible matches include '+', '.join(suggestions)+'.')
+            return unavailable('I couldn’t locate “'+target+'” in the offline map. Try a nearby locality or select a point in Map tools.')
         elif cats and re.match(r'^[a-z]+ ',tail) and not has('both|and|but') and tail.endswith(cats[-1][1]) and not re.match('(?:metro|railway|bus|train|gas|petrol|major|shopping|public) ',tail):
             return unavailable('Named landmark unresolved. Choose a point in Map tools.')
     if (compare or (cats and not scope and not has('ones|only|which|these|properties'))) and not visit:
@@ -233,8 +308,16 @@ def answer(q,s,m,ctx):
         if not cats and mapctx.get('filters',{}).get('conditions'):
             filters.setdefault('conditions',[]).extend(mapctx['filters']['conditions'])
     conditions=filters.setdefault('conditions',[])
+    if bounds:
+        scope_ids=set(filters.get('ids',index))
+        filters['ids']=[k for k in index if k in scope_ids and (n:=recorded(index[k])) is not None
+                        and all(test(n) for test in bounds)]
     near=None if nearest and not units else metres(units[0]) if units else default_radius()
-    if cats:
+    if road:
+        if current or has('away from'):
+            return unavailable('Choose a road search or a device location search and specify the radius.')
+        conditions.append(dict(road=road,**({'radius':near} if near is not None else {})))
+    elif cats:
         if current:
             conditions.append(dict(point=gps,origin='device',radius=near or default_radius()))
         for start,category in cats:
@@ -269,8 +352,19 @@ def answer(q,s,m,ctx):
         if not conditions:return unavailable('Unknown landmark or missing reference. Choose a named place or a map point.')
     if not (loc or conditions or filters.get('region') or verified or restrict or has('on (?:the )?map')):return
     rows=query(sites,filters,places)
+    fallback=False
+    if (road or area) and not rows and not units and not nearest and not region and not client_list and not has('only|count|how many'):
+        # Only offer an alternative when the radius was implicit. Never drop a user filter.
+        conditions[-1].pop('radius',None)
+        rows=query(sites,filters,places)[:1]
+        fallback=bool(rows)
+        if not fallback:conditions[-1]['radius']=near
     count=re.search(r'\b(?:which|top|closest|nearest|first) ('+NUM+r')\b',q)
+    if area and not count:
+        count=re.search(r'\b('+NUM+r') (?:nearest |closest )?(?:available |reserved |sold )?(?:plots|sites|properties|parcels)\b',q)
     if nearest or has('another'):rows=rows[:int(number(count[1])) if count else 1]
+    elif area and count:rows=rows[:int(number(count[1]))]
+    elif (road or area) and has('(?:an?|one) (?:available |reserved |sold )?(?:plot|site|property|parcel)'):rows=rows[:1]
     ids=[r['id'] for r in rows]
     detail=', '.join(d['place'].get('name','reference')+' '+label(d['metres'],miles) for d in rows[0]['distances']) if rows else ''
     info=' · '.join(filter(None,[loc,filters.get('status'),*(str(c.get('category','point'))+
@@ -279,12 +373,33 @@ def answer(q,s,m,ctx):
     if ids:why+=' · '+ids[0]+(' · '+detail if detail else '')
     if conditions:why+=' · Straight-line from recorded pins.'+(' Locality uses mean CRM position.' if loc else '')
     if cats or named and not loc:why+=' © OpenStreetMap contributors. Partial coverage.'
+    if road or area:
+        reference=road or area['name']
+        limit=' within '+label(near,miles) if near is not None else ''
+        if rows:
+            d=label(rows[0]['distances'][-1]['metres'],miles)
+            why=(f'No matching plot{limit} of {reference}. The closest alternative is ' if fallback else
+                 f'Found {len(rows)} plots{limit} of {reference}. The closest is ' if len(rows)>1 else
+                 f'The closest matching plot to {reference} is ')
+            why+=f'{ids[0]} ({index[ids[0]]["status"]}), about {d} away in a straight line.'
+        else:why=f'No matching recorded plots{limit} of {reference}.' if limit else f'No matching plots near {reference}.'
+        why+=(' Estimated from the mapped '+area['category']+' point.' if area else ' Estimated from mapped road segments.')
+        why+=' © OpenStreetMap contributors.'
     if verified:why+=' Independently verified pins only.'
     elif any(not (index[k].get('geo',{}).get('pin') or {}).get('verified') for k in ids):why+=' Includes unverified pins.'
+    extra={}
+    if client_list:
+        stage=filters.get('interest')
+        linked={cid for k in ids for cid,value in index[k].get('interests',{}).items()
+                if (value==stage if stage else cid in active(index[k]))}
+        people=[c for c in s['clients'] if c['id'] in linked]
+        extra['clients']=[c['id'] for c in people]
+        why+=f' {len(people)} clients with '+(stage+' links.' if stage else 'active interest.')
+        if people:why+=' '+', '.join(c['name'] for c in people[:6])+(' and more.' if len(people)>6 else '.')
     new=ids[0] if ids else None
     order=(prior.get('order') or existing) if (nearest or has('another')) and existing else ids
     keep={k:v for k,v in filters.items() if k in ('status','verified','client','interest','minArea','excludeSold')}
     prior_conditions=[{k:v for k,v in c.items() if k!='point' or not (c.get('site') or c.get('origin')=='device')} for c in conditions]
     m.geo=dict(ids=ids,focus=new,order=order,miles=miles,why=why,conditions=prior_conditions,filters=keep,
                previous=focus if focus and focus!=new else next((k for k in order if k!=new),None))
-    return reply(why,sites=ids,spatial=True,geographic=dict(ids=ids,results=rows[:100],conditions=conditions,filters=filters))
+    return reply(why,sites=ids,spatial=True,geographic=dict(ids=ids,results=rows[:100],conditions=conditions,filters=filters),**extra)

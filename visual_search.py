@@ -50,9 +50,67 @@ class Plan:
     excluded: list[str] = field(default_factory=list)
     relations: list[tuple[str,...]] = field(default_factory=list)
 
+# A pronoun referring to the requested plot is not a second visible object.
+PLOT_REFERENCE = re.compile(
+    r'\s+(?:(?:near|beside|behind|close to|in front of|alongside|opposite) '
+    r'(?:it|them|the (?:plot|site|property))|nearby)$'
+)
+
+def describes_scene(text):
+    q = normalize(text)
+    subject = re.search(r'\b(?:plots?|sites?|propert(?:y|ies)|photos?|pictures?|images?|photographs?)\b', q)
+    if not subject:
+        return False
+    tail = q[subject.end():].strip()
+    clue = re.sub(r'^(?:(?:which|that) )?(?:had|has|have|with|showing|featuring|near|beside|close to) ', '', tail)
+    if clue == tail:
+        return False
+    clue = PLOT_REFERENCE.sub('', clue)
+    words = phrase(clue).split()
+    if not words:
+        return False
+    return bool(PLOT_REFERENCE.search(tail) or
+                len(words)>1 and words[0] in COLOURS or
+                ' '.join(words) in {phrase(label) for group in SCENES.values() for label in group})
+
+def client_scene(text):
+    """Extract the scene separately from a request for the person who saw it."""
+    q = normalize(text)
+    subject = re.search(r'\b(?:plots?|sites?|propert(?:y|ies)|photos?|pictures?|images?|photographs?)\b',q)
+    if not subject or not re.search(r'\b(?:who|whom|whose|clients?|customers?|buyers?)\b',q):
+        return None
+    if not re.search(r'\b(?:showed|showing|shown|show|visited|viewed|saw|who|whom|whose|which|name)\b',q):
+        return None
+    return re.sub(r'\s+(?:we showed|was shown|did we show)(?: to)?$', '', q[subject.start():])
+
+def scene_clients(out, pool, state):
+    """A reference, direct assignment and completed visit are different evidence."""
+    people = {c['id']:c['name'] for c in state['clients']}
+    shown = {r['id'] for r in out['photos']}
+    photos = [p for p in pool if p['id'] in shown]
+    sites = set(out.get('sites',[]))
+    visits = {e.get('client') for e in state.get('meetings',[])
+              if e.get('site') in sites and e.get('completed') and
+              re.search(r'\b(?:visit|viewing|showing|walkthrough)\b',e.get('title',''),re.I)}
+    assigned = {p.get('client') for p in photos}
+    demo = {k for p in photos if p.get('demoReference') for k in p.get('referenceClients',[])}
+    def names(keys):
+        return ', '.join(name for k,name in people.items() if k in keys)
+    out['clients'] = [k for k in people if k in visits or k in assigned]
+    if names(visits):
+        out['text'] += ' Completed visits for linked plots: '+names(visits)+'. Verify the photo match.'
+    else:
+        out['text'] += ' I cannot confirm who was shown the plot from these records.'
+    if names(assigned-visits):
+        out['text'] += ' Photo assignments only: '+names(assigned-visits)+'.'
+    if not out['clients'] and names(demo):
+        out['text'] += ' Demo references only (not evidence of a visit): '+names(demo)+'.'
+
 def parse(text: str) -> Plan:
     plan = Plan()
     q = normalize(text)
+    if describes_scene(q):
+        q = PLOT_REFERENCE.sub("", q)
     q = re.sub(r'\bempty plots?\b','emptyplot',q)
     q = re.sub(r'\b(?:with|containing|featuring|showing)\b', ' and ',q)
     q = re.sub(r'\bbetween (.+?) and ',r'between \1 & ',q)

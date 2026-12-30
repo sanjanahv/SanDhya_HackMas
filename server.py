@@ -432,6 +432,11 @@ def ask(body:dict):
  if re.search(r'\b(?:reserv\w*|histor\w*|previously)\b',query,re.I):
   with lock:
    s['activity']=[dict(kind=k,id=i,at=a,before=json.loads(b or '{}'),after=json.loads(v or '{}')) for k,i,a,b,v in db.execute('SELECT kind,record_id,at,before_json,after_json FROM activity ORDER BY seq DESC LIMIT 500')]
+ from inventory_queries import has,PREFERENCE
+ if has(query.casefold(),PREFERENCE):
+  with lock:
+   s['preferences']={k:json.loads(value) for k,value in db.execute('SELECT id,payload FROM client_preferences')}
+   s['reviews']={k:json.loads(value) for k,value in db.execute('SELECT id,payload FROM inventory_reviews')}
  result=dialogue.run(query,s,rank_photos,ctx,body.get('cloud') or {},root)
  result['cloudStatus']=openai_tools.cloud_budget.status()
  result['query']=query

@@ -594,6 +594,10 @@ textarea {
 nav {
   display: none;
 }
+/* Map tools and the mobile sheet share one layer below the dialog backdrop. */
+main.layout {
+  isolation: isolate;
+}
 .shade,
 .login,
 .loading {

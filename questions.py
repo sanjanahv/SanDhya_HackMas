@@ -136,7 +136,10 @@ def answer(raw,s,rank,ctx):
  if (byid or number) and not ts:return reply("I couldn't find that site"+(' for '+cn if cn else '')+'.',clients=focus)
  if number and len(ts)>1:return reply('That number appears in multiple layouts. Select a parcel to check.',sites=[t['id'] for t in ts])
  photo=re.search(r'\b(?:photo|picture|image|photograph) (?:number )?0*(\d+)\b',q)
- visual=photo or has('signboards?|opposite|scooters?|motorcycles?|construction materials|balloons?|plots? with|sites? with|properties with|(?:plot|site|land|lot|one|property) (?:with|beside|behind|next to|facing|has (?:a|an|the)|showing|containing|where|featuring|that had|that showed|near|which had)|painted numbers|flags?|photos?|photographs?|images?|pictures?|tree[s]?|palm[s]?|lamp ?post|balloons?|playgrounds?|billboards?|windmills?|rickshaws?|bicycles?|temples?|fountains?|electric pole|pole[s]?|compound wall|fence|gate|paved road|red soil|building[s]?|excavators?|jcb|digger|bulldozer|rickshaw|scooter|staircase|stairs|towers?|high rise|water tanks?|curb|kerb|balconies|rooftop|power lines|marker stone|landmarks?|mud|vehicles?|sky|grass|greenery|blue|red|white|colour|color')
+ from visual_search import describes_scene,client_scene,scene_clients
+ scene=describes_scene(q)
+ client_query=client_scene(q) if scene else None
+ visual=photo or scene or has('signboards?|opposite|scooters?|motorcycles?|construction materials|balloons?|plots? with|sites? with|properties with|(?:plot|site|land|lot|one|property) (?:with|beside|behind|next to|facing|has (?:a|an|the)|showing|containing|where|featuring|that had|that showed|near|which had)|painted numbers|flags?|photos?|photographs?|images?|pictures?|tree[s]?|palm[s]?|lamp ?post|balloons?|playgrounds?|billboards?|windmills?|rickshaws?|bicycles?|temples?|fountains?|electric pole|pole[s]?|compound wall|fence|gate|paved road|red soil|building[s]?|excavators?|jcb|digger|bulldozer|rickshaw|scooter|staircase|stairs|towers?|high rise|water tanks?|curb|kerb|balconies|rooftop|power lines|marker stone|landmarks?|mud|vehicles?|sky|grass|greenery|blue|red|white|colour|color')
  action=has('schedule a|book|create|arrange|add|reschedule|postpone|move|shift|cancel|delete|remove|set up|push back|organize|organise')
  calendar_query=has('catch up|lined up|speak with|see next|seeing|sit down|viewing|meet|meetings?|met|visits?|appointments?|walkthrough|calendar|schedule|events?|agenda|diary|available slots|busy|free|today|tomorrow|yesterday|upcoming|next call|follow up|calls?|what s next|plans|this week|next week|next month|dates?')
  notes=has('talk about|looking for|priorities|instructions|notes?|discussed|discussion|preferences?|requirements?|feedback|comments?|requested|want|wants|said|say')
@@ -210,7 +213,7 @@ def answer(raw,s,rank,ctx):
    if has('client|whose|who'):text+=' Linked clients — '+(', '.join(who[i]['name'] for i in cs if i in who) or 'none')+'.'
    if has('where|location|coordinates') and m.get('lat') is not None:text+=f" {m['origin']} · {m['lat']:.5f}, {m['lon']:.5f}."
    return reply(text,'visual',photos=[dict(id=m['id'],score=None)],clients=cs)
-  query=raw
+  query=client_query or raw
   if person:
    for w in q.split():
     if any(difflib.SequenceMatcher(None,w,n).ratio()>=.82 for n in clean(cn).split()):query=re.sub(r'\b'+re.escape(w)+r"\b(?:['’]s)?",' ',query,flags=re.I)
@@ -219,7 +222,15 @@ def answer(raw,s,rank,ctx):
   if ranked and ranked[0].get('category'):
    from visual_search import response
    out=response(ranked,focus)
-   if has('who|whose|which client') and out['photos']:
+   if scene and out['photos'] and has('plots?|sites?|propert(?:y|ies)'):
+    shown={r['id'] for r in out['photos']}
+    linked={k for p in pool if p['id'] in shown for k in [p.get('site'),*(p.get('sites') or [])]}
+    out['sites']=[t['id'] for t in ts if t['id'] in linked]
+    out['text']+=(' Review the linked plots. Proximity is unverified.' if out['sites'] else
+                  ' No matching photo is linked to a recorded plot. Proximity is unverified.')
+   if client_query and out['photos']:
+    scene_clients(out,pool,s)
+   elif has('who|whose|which client') and out['photos']:
     best=next(m for m in pool if m['id']==out['photos'][0]['id'])
     ids=[k for k in [best.get('client'),*best.get('referenceClients',[])] if k in who] or list(next((t['interests'] for t in sites if t['id']==best['site']),{}))
     out.update(clients=ids,text=out['text']+' Linked clients on first result: '+(', '.join(who[i]['name'] for i in ids if i in who) or 'none')+'.')
