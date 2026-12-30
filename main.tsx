@@ -1,4 +1,6 @@
 import {CalendarConnection,flushCalendar} from './CalendarConnection';
+import {ClientWorkspace} from './ClientWorkspace';
+import {BulkPhotos} from './BulkPhotos';
 import {calendarConnection} from './api';
 import {
   AssistantSettings,
@@ -672,6 +674,10 @@ function App() {
       savingNow(true);
       try {
         let conflictReviewed=false;
+        if(kind==='clients'){
+          const matches=await api('clients/duplicates',{id:item.id,name:item.name||'',phone:item.phone||'',email:item.email||''});
+          if(matches.length&&!confirm('Possible existing contacts:\n'+matches.map(c=>c.name+' · '+c.reasons.join(', ')).join('\n')+'\nSave this separate record after review?'))return;
+        }
         if(kind==='meetings'&&!del&&!complete){
           const check=await api('calendar/conflicts',{time:item.time,end:item.end||null,id:item.id});
           if(check.conflicts.length||check.outsideHours){
@@ -954,7 +960,7 @@ function App() {
   function body() {
     switch (modal) {
       case "Client profile":
-        return details(true);
+        return <>{details(true)}<ClientWorkspace id={item.id} revision={d} open={open} sites={sites} clients={clients}/></>;
       case "Property details":
         return details(false);
       case "Add photograph":
@@ -968,6 +974,7 @@ function App() {
       case "Photo library":
         return (
           <>
+            <BulkPhotos photos={photos} sites={sites} refresh={refresh} onError={note}/>
             <p>
               Listing photos show approximate localities. Only confirmed parcel
               links appear on the map.
