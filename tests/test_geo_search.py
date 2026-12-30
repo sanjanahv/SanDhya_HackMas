@@ -35,6 +35,14 @@ class Search(unittest.TestCase):
             self.assertTrue(a,q)
             return a
 
+    def test_spoken_photo_references(self):
+        from visual_search import parse
+        for clue in ('bus', 'purple canopy', 'wooden fence', uuid.uuid4().hex):
+            for form in ('Show me your photo with a {} in it.',
+                         'Find our pictures showing a {} in them'):
+                self.assertEqual(parse(form.format(clue)).required, [[clue]])
+        self.assertEqual(parse('photos with a car beside a gate').relations, [('beside','car','gate')])
+
     def test_plot_scene_vs_map(self):
         from visual_search import parse
         for clue,ending in [('black tank','near it'),('yellow van','next to it'),('purple canopy','nearby')]:

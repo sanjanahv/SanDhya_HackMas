@@ -255,6 +255,70 @@
 .geoImport {
   margin: 10px 0;
 }
+.uploadFields {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-inline-size: 0;
+}
+.uploadLocationMode {
+  border: 1px solid #83bfb965;
+  background: #52b9ab10;
+  padding: 12px 14px;
+  margin: 12px 0;
+  border-radius: 12px;
+}
+.uploadLocationMode label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 700;
+  margin: 0 0 6px;
+  cursor: pointer;
+}
+.uploadLocationMode small {
+  display: block;
+  line-height: 1.5;
+}
+.uploadLocationMode input[role="switch"] {
+  appearance: none;
+  width: 44px;
+  height: 26px;
+  flex: none;
+  padding: 3px;
+  margin: 0;
+  border-radius: 20px;
+  border: 0;
+  background: #687b89;
+  cursor: pointer;
+}
+.uploadLocationMode input[role="switch"]:checked {
+  background: #047b69;
+}
+.uploadLocationMode input[role="switch"]::before {
+  content: "";
+  display: block;
+  background: white;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+}
+.uploadLocationMode input[role="switch"]:checked::before {
+  transform: translateX(18px);
+}
+.uploadCoordinates {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 12px;
+}
+.uploadCoordinates input {
+  min-width: 0;
+}
+.uploadLocationError {
+  padding: 10px;
+  border-inline-start: 3px solid #d67813;
+  background: #f5a74219;
+}
 .geoImport .geoRow {
   margin: 8px 0;
 }

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Camera, FolderOpen, Plus, Trash2 } from "lucide-react";
-import { ImportLocation, locate } from "./ImportLocation";
+import { ImportLocation, locate, uploadLocation } from "./ImportLocation";
 import { api } from "./api";
 const send = (path, file, info) => {
   let b = new FormData();
@@ -77,17 +77,22 @@ export default function Import({
   data,
   save,
   progress,
-  refresh,
+  refreshUploads,
   close,
   notify,
 }) {
   const [list, set] = useState([]),
     [busy, status] = useState(""),
     [stream, video] = useState<MediaStream>(),
-    [gps, loc] = useState<any>({}),
+    [automatic, setAutomatic] = useState(false),
+    [warning, warn] = useState(""),
     [msg, tell] = useState(""),
     cam = useRef<HTMLVideoElement>(null),
+    alert = useRef<HTMLParagraphElement>(null),
     alive = useRef(true);
+  useEffect(() => {
+    if (warning) alert.current?.scrollIntoView({ block: "center" });
+  }, [warning]);
   function stop() {
     stream?.getTracks().forEach((t) => t.stop());
     video(undefined);
@@ -109,6 +114,7 @@ export default function Import({
     }
   }
   useEffect(() => {
+    alive.current = true;
     if (!folder) open();
     return () => {
       alive.current = false;
@@ -126,7 +132,7 @@ export default function Import({
     c.toBlob(
       (b) =>
         load([new File([b], "Capture.jpg", { type: "image/jpeg" })], {
-          device:gps.at?gps:null, cameraAt,
+          cameraAt,
         }),
       "image/jpeg",
       0.96,
@@ -134,6 +140,7 @@ export default function Import({
   }
   async function load(files, extra = {}) {
     stop();
+    warn("");
     let batch = [],
       seen = new Set(),
       duplicates = 0,
@@ -156,7 +163,7 @@ export default function Import({
         Object.assign(m, extra);
         m.client = "";
         m.notes = "";
-        batch.push({ file, m });
+        batch.push({ file, m, original: m });
       } catch {
         failed++;
       }
@@ -173,15 +180,58 @@ export default function Import({
     );
   }
   function update(i, patch) {
-    set(
-      list.map((v, j) =>
+    set(current =>
+      current.map((v, j) =>
         j === i || i === -1 ? { ...v, m: { ...v.m, ...patch } } : v,
       ),
     );
   }
+  function changeLocationMode(on: boolean) {
+    setAutomatic(on);
+    warn("");
+    set(current => current.map(({file, m, original}) => ({
+      file, original,
+      m: { ...m, ...original, site: m.site, address: m.address, client: m.client,
+        notes: m.notes, landmark: m.landmark, device: null, ack: false,
+        pin: null, latitude: "", longitude: "" },
+    })));
+  }
   async function submit(e) {
     e.preventDefault();
-    let items = [...list];
+    if (busy || !list.length) return;
+    warn("");
+    let items;
+    try {
+      status(automatic ? "Getting the device location for this upload…" : "Checking location…");
+      // One new browser reading per explicit batch submission. Never reuse a
+      // reading from an earlier capture, a cancelled batch or an earlier save.
+      const device = automatic ? await locate() : null;
+      if (!alive.current) return;
+      items = [];
+      for (const item of list) {
+        const {m, file} = item;
+        const location = uploadLocation(m, device);
+        const check = device || location.pin
+          ? await send("check", file, location)
+          : item.original;
+        if (!alive.current) return;
+        if (check.id !== m.id) throw Error("File changed. Select the photograph again.");
+        const issues = check.evidence.issues;
+        const reviewed = m.ack && issues.every(issue => m.evidence.issues.includes(issue));
+        items.push({...item, m: {...m, ...location, evidence:check.evidence, suggestions:check.suggestions,
+          lat:check.lat, lon:check.lon, accuracy:check.accuracy, origin:check.origin, ack:!!reviewed}});
+      }
+      if (items.some(({m}) => m.evidence.issues.length && !m.ack)) {
+        set(items);
+        warn("Review the location warnings below before saving. You can switch to manual entry.");
+        status("");
+        return;
+      }
+    } catch (error) {
+      warn(error.message || "Could not check the location. Try again or switch to manual entry.");
+      status("");
+      return;
+    }
     status("Saving assignments…");
     try {
       for (let { m } of items)
@@ -204,12 +254,14 @@ export default function Import({
     close();
     let total = items.length,
       indexed = 0,
+      refreshFailed = false,
       failed = 0,
       duplicates = 0;
     const failedKeys: string[] = [];
     const updateProgress = (step = "Queued") =>
       progress({
         step,
+        refreshFailed,
         failedKeys: [...failedKeys],
         total,
         indexed,
@@ -228,14 +280,16 @@ export default function Import({
           r = state.status;
           updateProgress(state.step);
         }
-        if (r === "indexed") indexed++;
+        if (r === "indexed") {
+          refreshFailed = !(await refreshUploads());
+          indexed++;
+        }
         else if (r === "duplicate") duplicates++;
         else { failed++; failedKeys.push(key); }
       } catch {
         failed++;
       }
       updateProgress();
-      await refresh();
     }
   }
   const options = data.sites.map((s) => (
@@ -258,8 +312,20 @@ export default function Import({
           Capture
         </button>
       )}
-      {stream && <button type="button" onClick={()=>locate().then((p:any)=>{loc(p); tell("GPS ±"+Math.ceil(p.accuracy)+" m")}).catch(e=>tell(e.message))}>Use current location</button>}
-      <p>{busy || msg}</p>
+      <div className="uploadLocationMode">
+        <label>
+          Auto update location
+          <input type="checkbox" role="switch" checked={automatic} disabled={!!busy}
+            onChange={e => changeLocationMode(e.target.checked)} />
+        </label>
+        <small>
+          {automatic
+            ? "Save & index requests your device location once for all photos in this upload. Use this only while on site."
+            : "Uploading later? Enter each location below after choosing photos. Your device location stays off."}
+        </small>
+      </div>
+      <p role="status">{busy || msg}</p>
+      {warning && <p ref={alert} className="uploadLocationError" role="alert">{warning}</p>}
       {!busy && !list.length && (
         <>
           <label className="pick">
@@ -288,7 +354,7 @@ export default function Import({
         </>
       )}
       {!!list.length && (
-        <>
+        <fieldset className="uploadFields" disabled={!!busy}>
           {list.length > 1 && (
             <label>
               Link all to an existing client
@@ -336,18 +402,7 @@ export default function Import({
                 ) : (
                   <Thumbnail file={file} />
                 )}
-                <small>
-                  {m.lat == null
-                    ? "No GPS · choose a verified site or keep off map"
-                    : m.lat.toFixed(6) +
-                      ", " +
-                      m.lon.toFixed(6) +
-                      " · " +
-                      (m.accuracy
-                        ? "±" + Math.round(m.accuracy) + " m"
-                        : "accuracy unknown")}
-                </small>
-                <ImportLocation {...{m,file,sites:data.sites}} patch={p=>update(i,p)} recheck={p=>send("check",file,p)}/>
+                <ImportLocation {...{m,automatic,sites:data.sites}} patch={p=>update(i,p)}/>
                 <label>
                   Property · Confirm link or keep unassigned
                   <select
@@ -361,14 +416,6 @@ export default function Import({
                     </option>
                     {options}
                   </select>
-                </label>
-                <label>
-                  Locality / address
-                  <input
-                    value={m.address}
-                    onChange={(e) => update(i, { address: e.target.value })}
-                    placeholder="Enter locality if unknown"
-                  />
                 </label>
                 <label>
                   Client details
@@ -466,6 +513,7 @@ export default function Import({
                 type="button"
                 onClick={() => {
                   set([]);
+                  warn("");
                   open();
                 }}
               >
@@ -474,10 +522,10 @@ export default function Import({
             )}
             <button className="primary" disabled={!!busy}>
               <Plus />
-              Save & index {list.length}
+              {busy || ("Save & index " + list.length)}
             </button>
           </div>
-        </>
+        </fieldset>
       )}
     </form>
   );

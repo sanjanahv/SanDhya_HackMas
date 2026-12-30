@@ -182,9 +182,17 @@ function App() {
   async function refresh() {
     try {
       data(await api("state"));
+      return true;
     } catch (e) {
       note(e.message);
+      return false;
     }
+  }
+  async function refreshUploads() {
+    if (!(await refresh())) return false;
+    // Drop the filter that preceded the upload, preserving any newer search.
+    hits(current => current === results && modalRef.current !== "Search results" ? null : current);
+    return true;
   }
   useEffect(() => {
     refresh();
@@ -968,12 +976,13 @@ function App() {
         return (
           <Import
             folder={modal === "Upload folder"}
-            {...{ data: d, save, progress, refresh, close, notify: note }}
+            {...{ data: d, save, progress, refreshUploads, close, notify: note }}
           />
         );
       case "Photo library":
         return (
           <>
+            <strong>{photos.length} indexed {photos.length === 1 ? "photo" : "photos"}</strong>
             <BulkPhotos photos={photos} sites={sites} refresh={refresh} onError={note}/>
             <p>
               Listing photos show approximate localities. Only confirmed parcel
@@ -1548,10 +1557,10 @@ function App() {
                   status = await api("job/" + key);
                 }
                 if (status === "failed") throw Error("Indexing failed. Original retained.");
-                progress({...jobs, failedKeys: remaining, failed: jobs.failed - 1,
+                const refreshed = await refreshUploads();
+                progress({...jobs, failedKeys: remaining, failed: jobs.failed - 1, refreshFailed: !refreshed,
                   indexed: jobs.indexed + Number(status === "indexed"),
                   duplicates: jobs.duplicates + Number(status === "duplicate")});
-                await refresh();
               } catch (err) {
                 progress(jobs);
                 note(err.message);
@@ -1563,6 +1572,13 @@ function App() {
             {jobs.total} total · {jobs.indexed} indexed · {jobs.pending} pending
             · {jobs.failed} failed · {jobs.duplicates} duplicates
           </small>
+          {!jobs.pending && (jobs.refreshFailed ?
+            <button className="outline" onClick={async () => {
+              if (await refreshUploads()) progress(current =>
+                current === jobs ? {...current, refreshFailed:false} : current);
+            }}>Refresh photo library</button> :
+            <div>{photos.length} searchable {photos.length === 1 ? "photo" : "photos"} in the library</div>
+          )}
         </div>
       )}
       {modal && (

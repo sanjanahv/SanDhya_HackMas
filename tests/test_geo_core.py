@@ -19,6 +19,36 @@ def sample():
 
 
 class Core(unittest.TestCase):
+    def test_upload_location_preserves_capture_and_recomputes_pin(self):
+        camera=core.observe(dict(lat=4,lon=3),'EXIF GPS','original',3)
+        def check(**values):
+            raw=dict(id='image',evidence=dict(capture=camera,capturedAt=None,issues=[]))
+            return core.combine(raw,values,[parcel()])
+        device=dict(lat=1,lon=1,accuracy=8,at='2030-05-09T07:00:00Z')
+        auto=check(locationMode='upload',device=device)
+        self.assertIn('EXIF and device coordinates disagree',auto['evidence']['issues'])
+        self.assertEqual(auto['suggestions'],['test'])
+        self.assertEqual(auto['accuracy'],8)
+        geo=geo_store.photo(auto,{'test'})
+        self.assertEqual(geo['display'],geo['device'])
+        self.assertEqual(geo['device']['observedAt'],device['at'])
+        self.assertEqual(geo['capture'],camera)
+        self.assertFalse(geo['display']['verified'])
+        self.assertEqual(geo_store.photo(check(device=device),set())['display'],camera)
+        manual=check(locationMode='manual',pin={'lat':1.1,'lon':1.2})
+        self.assertEqual(manual['lat'],1.1)
+        self.assertIsNone(manual['accuracy'])
+        geo=geo_store.photo(manual,{'test'})
+        self.assertEqual(geo['manual'],geo['display'])
+        self.assertEqual(geo['capture'],camera)
+        self.assertFalse(geo.get('device'))
+        self.assertEqual(geo_store.photo(check(locationMode='manual'),set())['display'],camera)
+        for values in (dict(locationMode='upload'),dict(locationMode='manual',device=device),
+                       dict(locationMode='upload',pin=camera,device=device),
+                       dict(locationMode='upload',device=dict(device,at='invalid')),
+                       dict(locationMode='manual',pin=dict(lat=110,lon=10))):
+            with self.assertRaises(ValueError):check(**values)
+
     def test_coordinates(self):
         self.assertEqual(core.axis([20,30,0],b'W',False),-20.5)
         self.assertEqual(core.axis(20.5,'S',True),-20.5)
