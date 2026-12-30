@@ -95,6 +95,7 @@ class VoiceTests(unittest.TestCase):
         state['sites'].append(dict(id='RT-123'))
         with self.assertRaises(ValueError):normalize_voice('RT one two three',state)
 
+    @unittest.skipIf(os.getenv('FLOW_TEST_SKIP_MODELS') == '1', 'Model-backed conversation requires local weights')
     def test_scoped_conversation(self):
         import server
         from scripts.nlp_eval import fixture,NOW
