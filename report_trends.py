@@ -69,4 +69,3 @@ def enrich(r,s,history,requests,start,end,location,status,stage,outcome):
     r['summary']+=f" {metrics['Overdue follow-ups']} overdue follow-ups among selected appointments. {sum(changes.values())} recorded inventory status changes. {sum(trend.values())} logged requests."
     r['coverage']=r['coverage'].replace('No verified revenue or preference history available.','Revenue, acquisition dates and time to sale require verified records. Requests are voluntary counts filtered only by date and location. No conversation text, identities or inferred photo preferences are stored.')
     return r
-

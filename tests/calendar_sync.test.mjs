@@ -45,3 +45,17 @@ test('recurring occurrence crosses year in IST and respects calendar scope',()=>
  const [row]=normalizeEvents([{id:'x',recurringEventId:'series',start:{dateTime:'2031-12-31T20:00:00Z'}}],[],[{googleId:'x',id:'other'}],'second');
  assert.equal(row.time,'2032-01-01T01:30');assert.equal(row.external,true);assert.equal(row.recurringEventId,'series');
 });
+
+import {seriesRequest} from '../series.ts';
+test('whole-series edits are conditional and do not replace recurrence rules',async()=>{
+ await assert.rejects(seriesRequest('team@example.com','parent','sample',{etag:'tag',summary:'Visit',location:'Office'},async(url,options)=>{
+  assert.ok(url.endsWith('team%40example.com/events/parent'));
+  assert.equal(options.headers['If-Match'],'tag');
+  assert.deepEqual(JSON.parse(options.body),{summary:'Visit',location:'Office'});
+  return {ok:false,status:412}
+ }),/changed/);
+});
+test('Google popups require explicit configuration and allow zero minutes',()=>{
+ assert.equal(calendarPayload(event()).reminders,undefined);
+ assert.deepEqual(calendarPayload({...event(),providerMinutes:'0'}).reminders.overrides,[{method:'popup',minutes:0}]);
+});

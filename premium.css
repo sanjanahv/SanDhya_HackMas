@@ -42,3 +42,11 @@ article[aria-label="Analytics"],article[aria-label="Compare properties"]{width:m
 [data-theme=dark] .workTools summary,[data-theme=dark] .workTools button{color:#ecffff!important}
 @media(min-width:941px) and (max-width:1300px){.workTools{top:110px}}
 @media(max-width:390px){.workTools summary{white-space:nowrap}}
+
+.expandedSchedule{width:min(900px,95vw);max-height:90dvh;overflow:auto;border:0;padding:24px;border-radius:16px;color:#10354a;background:white}
+.expandedSchedule::backdrop{background:#081c30a8}
+.expandedSchedule section{padding:12px;border-bottom:1px solid #74929f55}
+[data-theme=dark] .expandedSchedule{color:#ddf4f4;background:#10354a}
+.calendarTools fieldset,.reports fieldset{min-width:0;display:flex;flex-wrap:wrap;gap:8px;border:1px solid #74929f55;border-radius:10px}
+.calendarTools fieldset label,.reports fieldset label{display:flex;align-items:center;gap:6px}
+.calendarTools fieldset input,.reports fieldset input{width:auto}

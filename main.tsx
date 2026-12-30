@@ -862,7 +862,7 @@ function App() {
           <label>Location<input {...bind("location")}/></label>
           <label>Agreed next steps<textarea {...bind("nextSteps")}/></label>
           <label>Follow-up date<input type="date" {...bind("followUp")}/></label>
-          <label>Google pop-up reminder (minutes before, optional)<input type="number" min="0" max="40320" {...bind("providerMinutes")}/></label>
+          <label>Google pop-up reminder (minutes before, optional). Google handles delivery while FlowFiles is closed after a successful sync.<input type="number" min="0" max="40320" {...bind("providerMinutes")}/></label>
         </>}
         {kind !== "sites" && (
           <label>
@@ -874,7 +874,7 @@ function App() {
           <small>
             {linked || item.googleId
               ? "Sync with Google Calendar"
-              : "Local demo calendar"}
+              : "Local calendar"}
           </small>
         )}
         <div className="row">
@@ -1303,7 +1303,10 @@ function App() {
                 clearConversation();
                 resetOptions();
                 localStorage.removeItem("flow");
-                location.reload();
+                localStorage.removeItem('flow.calendar-id');
+                sessionStorage.removeItem('notify');
+                sessionStorage.removeItem('flow.calendar-reminders');
+                void api('calendar/disconnect',{}).catch(()=>{}).finally(()=>location.reload());
               }}
             >
               <LogOut />

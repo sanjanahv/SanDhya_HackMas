@@ -1,0 +1,60 @@
+import {chromium} from 'playwright-core';
+import assert from 'node:assert/strict';
+import {mkdirSync} from 'node:fs';
+mkdirSync('tmp/acceptance',{recursive:true});
+const port=Number(process.env.FLOW_TEST_PORT);
+assert.ok(port>0,'Run through tests/run_workspace.py against a disposable server.');
+const origin='http://127.0.0.1:'+port;
+const browser=await chromium.launch({channel:process.env.FLOW_TEST_BROWSER||'chrome',headless:true});
+try{
+const page=await browser.newPage({reducedMotion:'reduce',hasTouch:true});
+page.setDefaultTimeout(4000);
+const errors=[];
+page.on('pageerror',e=>{errors.push(e.message);console.log(e.message)});
+await page.route('**/*',r=>r.request().url().startsWith(origin+'/')?r.continue():r.abort());
+await page.route('**/api/state',async route=>{
+ const response=await route.fetch();const state=await response.json();
+ state.photos=state.sites.slice(0,2).map((t,i)=>({id:String(i).repeat(64),site:t.id,client:t.client,origin:'Test',landmark:'Fixture',notes:'',address:'Sample'}));
+ await route.fulfill({response,json:state})
+});
+await page.route('**/api/media/*',r=>r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="800" height="450"><rect width="800" height="450" fill="teal"/></svg>'}));
+await page.goto(origin);
+await page.getByText('Explore demo account').click();
+const shot=n=>page.screenshot({path:'tmp/acceptance/'+n+'.png'});
+for(const [width,height] of [[1920,1080],[1440,900],[1366,768],[1280,720],[1024,768],[768,1024],[430,932],[390,844],[360,800],[320,568],[844,390]]){
+ await page.setViewportSize({width,height});await page.locator('.workTools').waitFor();await shot(width);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width)
+}
+await page.setViewportSize({width:1440,height:900});
+const menu=page.locator('.workTools summary');
+await menu.click();await page.getByLabel('Theme',{exact:true}).selectOption('dark');
+await page.reload();await menu.waitFor();await page.locator('html[data-theme=dark]').waitFor();await shot('dark');
+await page.locator('.workTools button').first().click();await page.locator('.assistantPanel').waitFor();await shot('assistant');
+await page.getByText('Return to calendar').click();
+await page.getByText('Expand schedule',{exact:true}).click();
+await page.locator('.expandedSchedule[open]').waitFor();await shot('week');await page.keyboard.press('Escape');
+await page.getByText('Working hours and reminders').click();
+await page.getByLabel('In-app reminders while open').check();
+await page.locator('.workTools button').first().click();
+assert.equal(await page.locator('.calendarTools').count(),1);
+await page.getByText('Return to calendar').click();
+await page.locator('.client').first().click();await shot('client');await page.keyboard.press('Escape');
+await page.locator('.workTools button').nth(1).click();
+const pick=page.getByLabel('Add property',{exact:true});
+await pick.selectOption({index:1});await pick.selectOption({index:1});await shot('compare');
+{
+ assert.ok(await page.locator('.compare img').count());
+ await page.locator('.compare img').first().click();await page.keyboard.press('+');await shot('zoom');await page.keyboard.press('Escape');await pick.waitFor()
+}
+await page.keyboard.press('Escape');await menu.click();await page.getByText('Analytics',{exact:true}).click();
+await page.locator('.metrics').waitFor();await shot('analytics');
+await page.getByLabel('Date range',{exact:true}).selectOption('Today');
+await page.getByText(/Compared with/).waitFor();
+await page.getByText('Recorded requests and inventory changes').click();
+await page.getByLabel('Requested location').selectOption({index:1});
+await page.getByLabel('Corner site').check();
+await page.getByText('Add anonymous count').click();
+await page.getByText(/1 logged requests/).waitFor();
+await shot('trends');
+assert.deepEqual(errors,[]);console.log('Passed browser checks');
+}finally{await browser.close()}

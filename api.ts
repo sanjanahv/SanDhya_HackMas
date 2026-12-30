@@ -76,7 +76,7 @@ export async function listCalendars(){
   authorizedCalendars=result;return result;
 }
 export async function disconnectCalendar(){
-  const prior=token;token='';expires=0;authorizedCalendars=[];
+  const prior=token;token='';expires=0;authorizedCalendars=[];chooseCalendar('primary');
   const oauth=(window as any).google?.accounts?.oauth2;
   if(prior&&oauth)await new Promise<void>((resolve,reject)=>oauth.revoke(prior,r=>r.success?resolve():reject(Error('Disconnected locally; revoke app access in your Google account if needed.'))));
 }
@@ -145,4 +145,10 @@ export async function googleWindow(data) {
     from: date(from),
     until: date(until),
   };
+}
+
+export async function editSeries(event,change?){
+ if(calendarConnection().status!=='Connected'||event.calendarId!==selectedCalendar)throw Error('Reconnect and refresh this calendar first.');
+ const {seriesRequest}=await import('./series');
+ return seriesRequest(selectedCalendar,event.recurringEventId,token,change)
 }

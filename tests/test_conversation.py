@@ -86,6 +86,18 @@ class Conversation(unittest.TestCase):
         self.assertEqual(resolve('Rose Unknown',people).state,'unknown')
         self.assertFalse(self.ask('What is the status of the client named Vexon Zole?')['clients'])
 
+    def test_calendar_preview_guards(self):
+        self.decide(self.preview())
+        self.assertEqual(self.ask('Cancel my next meeting with Unknown Visitor')['kind'],'clarify')
+        move=self.ask('Defer my next meeting to Monday')
+        self.assertEqual(move['kind'],'preview',move)
+        self.decide(move['preview']['token'])
+        self.assertEqual(server.state()['meetings'][0]['time'],'2032-03-01T16:00')
+        slots=self.ask('Find a free 45-minute slot tomorrow')
+        self.assertTrue(slots['availability'])
+        first=slots['availability'][0]
+        self.assertEqual(dt.datetime.fromisoformat(first['end'])-dt.datetime.fromisoformat(first['time']),dt.timedelta(minutes=45))
+
     def test_calendar_windows(self):
         self.assertEqual(window('tomorrow').start.date(),dt.date(2032,2,29))
         self.assertEqual(window('day after tomorrow').start.date(),dt.date(2032,3,1))

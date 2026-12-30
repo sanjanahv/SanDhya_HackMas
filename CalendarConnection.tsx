@@ -37,6 +37,6 @@ export function CalendarConnection({data,onState,onLinked,onError}){
     {error&&<p role="alert">{error}</p>}
     {status?.conflicts.map(c=><div className="conflictNotice" key={c.id}><b>Changes need review: {c.local.title}</b><p>Local: {c.local.time} – {c.local.end||'one hour'}</p><p>Google: {c.remote?`${c.remote.title} · ${c.remote.time} – ${c.remote.end||'one hour'}`:'Event missing remotely; automatic recreation is blocked.'}</p>{c.remote&&['local','remote'].map(choice=><button key={choice} disabled={busy} onClick={()=>{if(confirm(choice==='local'?'Keep local edits and authorize a provider update on the next retry?':'Replace local scheduling fields with the shown Google version? CRM outcomes and links are kept.'))void action(async()=>onState(await api('calendar/resolve',{id:c.id,revision:c.revision,choice})));}}>Keep {choice==='local'?'local edits':'Google version'}</button>)}</div>)}
     {!!status?.attempts.length&&<details><summary>Recent retry history</summary>{status.attempts.map(a=><p key={a.id}>{a.attempts} failed attempts · {a.at}<small>{a.error}</small></p>)}</details>}
-    <small>Recurring events are read as individual occurrences. Edit recurring series in Google Calendar. Remote writes occur only for explicitly opted-in CRM changes.</small>
+    <small>Recurring events are read as individual occurrences. Review series titles and locations from the seven-day agenda. Change recurrence rules in Google Calendar. Remote writes occur only for explicitly opted-in CRM changes.</small>
   </section>;
 }
