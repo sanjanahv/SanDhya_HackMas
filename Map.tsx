@@ -55,8 +55,9 @@ export function SiteMap({
   const gallery = view === "photos" || view.startsWith("ref:");
   const selected = listings.find((m) => "ref:" + m.ref === view);
   function fit(
-    group = sites.filter((s) => s.id === "BDA-084" || s.id === "BDA-085"),
+    group = sites.filter((s) => s.polygon?.length),
   ) {
+    if (!group.length) return;
     map.current.fitBounds(
       group.flatMap((s) => s.polygon),
       {

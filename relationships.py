@@ -31,7 +31,8 @@ def stage(s,cid):
 
 def migrate_links(s):
  if s.get('crmVersion'):return False
- names='Nisha Menon|Ananya Bhat|Abhinav Pillai|Sanjay Kulkarni|Isha Jain|Neha Shenoy|Aditya Prasad|Kavya Gowda|Harish Naidu|Deepa Krishnan|Rakesh Hegde|Swati Desai|Farhan Ali|Divya Murthy|Manoj Pai|Pooja Sinha|Ganesh Rao|Ritika Bose|Ajay Verma|Maya Dsouza|Siddharth Das|Rhea Joshi|Yusuf Khan|Lavanya Babu|Tejas Patil|Shruti Nair|Varun Singh|Aruna Devi|Sunil Kumar|Shalini Raj|Vivek Gupta|Aparna Suresh|Anand Narayan|Nikhil Kamath|Preeti Mishra|Girish Jain|Naveen Reddy|Leela Shetty|Rahul Mehta|Sonal Sharma|Arvind Prakash|Chitra Roy|Dhruv Kapoor|Sara Mathew'.split('|')
+ from demo_seed import names_for
+ names=names_for('extended')
  notes=['Requested a copy of the layout plan.','Interested in wider road access.','Would like to visit with family.','Asked about nearby bus connections.','Prefers a quiet lane.','Needs a level site with space for a garden.','Asked for an evening walkthrough.','Wants to compare corner sites.','Prefers plots near a school.','Asked for boundary measurements.','Requested a second viewing.']
  rng=random.Random(48)
  people=[]

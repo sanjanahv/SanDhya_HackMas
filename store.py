@@ -9,7 +9,8 @@ database=':memory:' if os.getenv('FLOW_TEST_MEMORY')=='1' and os.getenv('FLOW_MO
 db=sqlite3.connect(database,check_same_thread=False)
 lock=threading.RLock()
 def seed():
- names=['Aditi Rao','Karthik Iyer','Meera Nair','Rohan Patel','Sneha Kumar','Arjun Shetty','Priya Reddy','Vikram Shah']
+ from demo_seed import names_for
+ names=names_for('initial')
  notes=['Prefers an east-facing corner plot.','Check road access before the next visit.','Send a copy of the site plan.','Interested in a quiet residential street.','Confirm boundary dimensions.','Review the handover checklist.','Needs space for two cars.','Requested a weekend walkthrough.']
  clients=[dict(id=str(i),name=n,phone='+91 00000 0100'+str(i),email=n.split()[0].lower()+'@example.com',notes=notes[i]) for i,n in enumerate(names)]
  sites=json.loads(Path('parcels.json').read_text())
