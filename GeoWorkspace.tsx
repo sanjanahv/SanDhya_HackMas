@@ -972,7 +972,9 @@ export function GeoWorkspace({
       {g?.capture && <small>Camera GPS · {coords(g.capture)}</small>}
       {g?.device && (
         <small>
-          Device · {coords(g.device)} · ±{lengthText(g.device.accuracyM)}
+          {g.locationMode === "upload" ? "Device at upload" : "Device"} · {coords(g.device)}
+          {g.device.accuracyM != null && <> · ±{lengthText(g.device.accuracyM)}</>}
+          {g.device.observedAt && <> · {new Date(g.device.observedAt).toLocaleString()}</>}
         </small>
       )}
       {g?.listing && <small>Original estimate · {coords(g.listing)}</small>}

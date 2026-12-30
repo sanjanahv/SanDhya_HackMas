@@ -162,9 +162,25 @@ def device_info(body):
 
 def combine(checked,body,sites):
     evidence=checked['evidence']
+    mode=body.get('locationMode')
+    if mode not in (None,'upload','manual'):
+        raise ValueError('Unknown upload location mode')
+    if mode=='manual' and body.get('device'):
+        raise ValueError('Manual entry cannot include a device reading')
     device=device_info(body)
+    if mode=='upload':
+        if not device or body.get('pin'):
+            raise ValueError('Upload location requires a device reading only')
+        import datetime as dt
+        observed=dt.datetime.fromisoformat(device['observedAt'])
+        if observed.tzinfo is None:
+            raise ValueError('Device timestamp requires a timezone')
+        device.update(source='Upload location',reference='Device at upload')
+    if mode:evidence['locationMode']=mode
     if device:evidence['device']=device
     capture=evidence['capture']
+    manual=observe(body.get('pin'),'User-confirmed pin','Import')
+    if manual:evidence['manual']=manual
     if capture and device and distance(capture,device)>max(25,(device['accuracyM'] or 0)+(capture['accuracyM'] or 0)):
         evidence['issues'].append('EXIF and device coordinates disagree')
     if not evidence['capturedAt'] and body.get('cameraAt'):
@@ -176,13 +192,13 @@ def combine(checked,body,sites):
             observed=dt.datetime.fromisoformat(device['observedAt'])
             if observed.tzinfo is None or abs((t-observed).total_seconds())>60:
                 evidence['issues'].append('Device fix more than a minute from capture')
-    fix=capture or device
+    fix=manual or (device if mode=='upload' else capture or device)
     suggested=[]
     if fix:
         if device and device!=fix and (device.get('accuracyM') or 0)>50:evidence['issues'].append('Low device GPS accuracy')
         if (fix.get('accuracyM') or 0)>50:evidence['issues'].append('Low GPS accuracy')
         anchors=[valid(s) for s in sites if valid(s)]
-        if anchors and any(min(distance(p,a) for a in anchors)>50000 for p in (capture,device) if p):
+        if anchors and any(min(distance(p,a) for a in anchors)>50000 for p in (capture,device,manual) if p):
             evidence['issues'].append('Outside the project region')
         for s in sites:
             try:

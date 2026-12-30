@@ -1,5 +1,20 @@
 # Location verification and rollback
 
+## Choosing a location when uploading
+
+**Auto update location** starts off for each new upload. Use **Add photograph** or **Upload folder** and choose one mode for that batch.
+
+- **On** is for uploading on site. Press **Save & index** to request one fresh browser location for the batch. This sets the display pin and records the time and accuracy of that reading separately from the original camera GPS. A laptop's reading can be approximate. If permission is denied or no fix is available, saving pauses. Allow location and retry or switch off the toggle.
+- **Off** is for uploading later. Enter each address or locality as text. To set the map position, enter latitude and longitude in decimal degrees, select a point on the map or use the selected site's recorded pin. Without a manual pin, the app keeps the embedded photo GPS when present. An address alone cannot create coordinates. A photo without coordinates remains off the map.
+
+Review any warnings before saving. A new attempt in automatic mode requests a fresh reading. The original file stays intact. Neither the upload point nor a manual pin establishes property ownership or verifies where a picture was taken.
+
+## Finding uploaded photographs
+
+Once indexing finishes, check the library total in the upload summary. The newest photo appears first in **Plot photos**. If the library cannot refresh, use **Refresh photo library**. Uploading the same bytes twice counts once. Search uses the saved image features immediately without retraining. Use the microphone to describe a visible object or ask how many photos are indexed. Review the returned photo, particularly when an object is small or partially hidden.
+
+After building, run `node tests/upload_location.mjs` for the isolated upload checks. For the voice and count checks, append the path to a private offline demo folder and a detector label present in exactly one JPEG. The test reads that demo, copies the other photos to a disposable database, uploads the held-out image and compares the rendered results with stored vectors. It simulates a browser speech transcript. Keep the test copies in `tmp` and screenshots in `renders` private.
+
 ## Evidence hierarchy
 
 A capture records a photographer position. A property pin is an attributed point. A boundary is a shape. A display marker is a cartographic choice. A listing estimate may locate only a neighbourhood. Every observation retains its source, reference, WGS84 coordinates and reported accuracy when present. Read versions live on the enclosing record. The original file, EXIF, listing reference, history and separate device fix remain available. Neither a browser fix nor human confirmation confers independent verification.

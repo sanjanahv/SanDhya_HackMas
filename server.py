@@ -210,10 +210,6 @@ def add(file:UploadFile,info:str=Form()):
   m=json.loads(info)
   checked=geo_core.combine(inspect(raw),m,geo_api.dataset()[0])
   if checked['evidence']['issues'] and m.get('ack') is not True:raise ValueError()
-  if m.get('pin'):
-   fix=geo_core.observe(m['pin'],'User-confirmed pin','Import')
-   checked['evidence']['manual']=fix
-   checked.update(lat=fix['lat'],lon=fix['lon'],origin=fix['source'])
   m={k:v for k,v in m.items() if k in ('id','site','client','notes','address','landmark') and isinstance(v,str)}
   m.update({k:v for k,v in checked.items() if k not in ('id','site')})
   if not isinstance(m,dict) or not all(k in m for k in ('id','site','client')):raise ValueError()

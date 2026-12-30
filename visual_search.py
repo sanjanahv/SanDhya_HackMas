@@ -50,10 +50,10 @@ class Plan:
     excluded: list[str] = field(default_factory=list)
     relations: list[tuple[str,...]] = field(default_factory=list)
 
-# A pronoun referring to the requested plot is not a second visible object.
+# A pronoun referring to the requested plot or image is not another object.
 PLOT_REFERENCE = re.compile(
     r'\s+(?:(?:near|beside|behind|close to|in front of|alongside|opposite) '
-    r'(?:it|them|the (?:plot|site|property))|nearby)$'
+    r'(?:it|them|the (?:plot|site|property))|in (?:it|them)|nearby)$'
 )
 
 def describes_scene(text):
@@ -109,6 +109,7 @@ def scene_clients(out, pool, state):
 def parse(text: str) -> Plan:
     plan = Plan()
     q = normalize(text)
+    q = re.sub(r'\b(?:your|our) (?=(?:photos?|pictures?|images?|photographs?|sites?|plots?|properties|property)\b)', '', q)
     if describes_scene(q):
         q = PLOT_REFERENCE.sub("", q)
     q = re.sub(r'\bempty plots?\b','emptyplot',q)

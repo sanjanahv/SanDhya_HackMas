@@ -58,7 +58,8 @@ def photo(m,site_ids):
     uncertainty=m.get('accuracy')
     if isinstance(uncertainty,bool) or not isinstance(uncertainty,(float,int)) or not 0<uncertainty<=1000000:uncertainty=None
     listing=observe(valid(m),'Listing estimate',m['id'],uncertainty) if m.get('ref') else None
-    display=ev.get('manual') or ev.get('capture') or ev.get('device') or listing
+    upload=ev.get('device') if ev.get('locationMode')=='upload' else None
+    display=ev.get('manual') or upload or ev.get('capture') or ev.get('device') or listing
     if not display and not ev:display=observe(valid(m),'Legacy estimate',m['id'],uncertainty)
     links={}
     k=m.get('site')

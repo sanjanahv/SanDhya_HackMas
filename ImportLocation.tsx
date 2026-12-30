@@ -5,7 +5,7 @@ export function locate(): Promise<any> {
   return new Promise((resolve, reject) => {
     const fail = () =>
       reject(
-        Error("Location unavailable. Choose a point or continue without GPS."),
+        Error("Location unavailable. Allow location in your browser and retry, or turn off Auto update location to enter it manually."),
       );
     if (!navigator.geolocation) return fail();
     navigator.geolocation.getCurrentPosition(
@@ -45,56 +45,84 @@ function Picker({ sites, fix, pick }) {
   return <div className="geoMini" ref={el} />;
 }
 
-export function ImportLocation({ m, file, sites, patch, recheck }) {
-  const [picking, toggle] = useState(false),
-    [error, tell] = useState("");
-  async function check(use: boolean) {
-    try {
-      const device = use ? await locate() : null;
-      const data = await recheck({ cameraAt: m.cameraAt, device });
-      patch({ ...data, site: m.site, device, pin: null, ack: false });
-      tell("");
-    } catch (e) {
-      tell(e.message);
-    }
+function coordinates(latitude: string, longitude: string) {
+  if (!latitude?.trim() && !longitude?.trim()) return null;
+  const lat = Number(latitude), lon = Number(longitude);
+  if (!latitude?.trim() || !longitude?.trim() || !Number.isFinite(lat) || !Number.isFinite(lon) ||
+      Math.abs(lat) > 90 || Math.abs(lon) > 180 || (lat === 0 && lon === 0)) {
+    throw Error("Enter both coordinates, with latitude from −90 to 90 and longitude from −180 to 180. The pair 0, 0 is invalid.");
   }
+  return {lat, lon};
+}
+
+export function uploadLocation(m, device) {
+  return {
+    cameraAt: m.cameraAt,
+    locationMode: device ? "upload" : "manual",
+    device,
+    pin: device ? null : coordinates(m.latitude, m.longitude),
+  };
+}
+
+export function ImportLocation({ m, automatic, sites, patch }) {
+  const [picking, toggle] = useState(false);
   const selected = sites.find((s) => s.id === m.site);
+  const capture = m.evidence?.capture;
+  function edit(latitude, longitude) {
+    let pin = null;
+    try { pin = coordinates(latitude, longitude); }
+    catch { /* Partial input is validated when the owner saves. */ }
+    patch({latitude, longitude, pin, ack:false, suggestions:[], lat:capture?.lat,
+      lon:capture?.lon, origin:capture?.source || "No GPS"});
+  }
   return (
     <div className="geoImport">
-      <small>
-        {m.origin} · {m.date || "Time unknown"} {m.evidence?.offset}{" "}
-        {m.device && " · Device ±" + Math.round(m.device.accuracy) + " m"}
-      </small>
-      <div className="geoRow">
-        <button type="button" onClick={() => check(true)}>
-          {m.device ? "Retry GPS" : "Use current location"}
-        </button>
-        <button type="button" onClick={() => toggle(!picking)}>
-          Select on map
-        </button>
-        <button type="button" onClick={() => check(false)}>
-          Continue without device location
-        </button>
-      </div>
-      {(picking || m.lat != null) && (
-        <Picker
-          sites={sites}
-          fix={m.pin || (m.lat != null ? m : selected)}
-          pick={(pin) => patch({ pin })}
-        />
+      <small>{capture
+        ? "Original photo GPS · " + capture.lat.toFixed(6) + ", " + capture.lon.toFixed(6)
+        : "No embedded GPS"} · {m.date || "Capture time unknown"} {m.evidence?.offset}</small>
+      {automatic && m.device && (
+        <small>Device at upload · {m.device.lat.toFixed(6)}, {m.device.lon.toFixed(6)} · ±{Math.round(m.device.accuracy)} m</small>
       )}
-      {m.pin && (
-        <small>
-          Display pin · {m.pin.lat.toFixed(6)}, {m.pin.lon.toFixed(6)} · Camera
-          metadata retained
-        </small>
-      )}
-      {!!m.suggestions?.length && (
+      <label>
+        Locality / address {automatic && "(optional)"}
+        <input value={m.address} onChange={e=>patch({address:e.target.value})}
+          placeholder="Enter the property location" />
+      </label>
+      {!automatic && <>
+        <small>{capture
+          ? "The map uses the photo GPS unless you set a different pin. The original GPS stays on file."
+          : "An address saves as text. Enter coordinates or choose a point to place the photo on the map."}</small>
+        <div className="uploadCoordinates">
+          <label>Latitude
+            <input type="number" step="any" min="-90" max="90" placeholder="−90 to 90"
+              value={m.latitude ?? ""} required={!!m.longitude}
+              onChange={e => edit(e.target.value, m.longitude || "")}/>
+          </label>
+          <label>Longitude
+            <input type="number" step="any" min="-180" max="180" placeholder="−180 to 180"
+              value={m.longitude ?? ""} required={!!m.latitude}
+              onChange={e => edit(m.latitude || "", e.target.value)}/>
+          </label>
+        </div>
+        <div className="geoRow">
+          <button type="button" aria-expanded={picking} onClick={()=>toggle(!picking)}>
+            {picking ? "Hide map" : "Select on map"}
+          </button>
+          {selected?.geo?.pin && <button type="button" onClick={()=>{
+            const p=selected.geo.pin;
+            edit(String(p.lat),String(p.lon));
+          }}>Use selected site pin</button>}
+          {(m.latitude || m.longitude) && <button type="button" onClick={()=>edit("","")}>Clear pin</button>}
+        </div>
+        {picking && <Picker sites={sites} fix={m.pin || capture || selected?.geo?.pin}
+          pick={pin => edit(pin.lat.toFixed(7),pin.lon.toFixed(7))}/>}
+        {m.pin && <small>Manual pin · {m.pin.lat.toFixed(6)}, {m.pin.lon.toFixed(6)}</small>}
+      </>}
+      {!!m.suggestions?.length && (!automatic || m.device) && (
         <small>
           Inside {m.suggestions.join(", ")} · Check the subject before linking.
         </small>
       )}
-      {error && <small role="alert">{error}</small>}
       {!!m.evidence?.issues?.length && (
         <label>
           <input

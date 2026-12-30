@@ -30,7 +30,7 @@ def lines(m):
         info.append(f"Reported uncertainty   +/- {p['accuracyM']:.1f} m")
     for pin in g.get('verifiedProperties',[]):
         info.append(f"Verified property {pin['id']}   {pin['lat']:.6f}, {pin['lon']:.6f}")
-    if not g.get('capture') and not (g.get('cameraAt') and g.get('device')):
+    if not g.get('capture') and (g.get('locationMode')=='upload' or not (g.get('cameraAt') and g.get('device'))):
         info.append('Original capture GPS unavailable')
     at=g.get('capturedAt')
     time=(at+' '+(g.get('offset') or '(zone unknown)')) if at else g.get('cameraAt') or 'Capture time unknown'
