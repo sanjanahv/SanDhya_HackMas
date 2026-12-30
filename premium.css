@@ -50,3 +50,19 @@ article[aria-label="Analytics"],article[aria-label="Compare properties"]{width:m
 .calendarTools fieldset,.reports fieldset{min-width:0;display:flex;flex-wrap:wrap;gap:8px;border:1px solid #74929f55;border-radius:10px}
 .calendarTools fieldset label,.reports fieldset label{display:flex;align-items:center;gap:6px}
 .calendarTools fieldset input,.reports fieldset input{width:auto}
+
+:root:not([data-theme=dark]) .event small{color:#006457!important}
+:root:not([data-theme=dark]) .event.past small{color:#465d71!important}
+[data-theme=dark] kbd{color:#e1f3f6!important;background:#163646!important}
+.loading.skeleton,.reportsLoading,.assistantPanel [role=status]:not(:empty),.calendarTools .skeleton,.job[role=status]{
+ position:relative;overflow:hidden;border-radius:12px;min-height:40px;padding:12px}
+.reportsLoading{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}
+.reportsLoading span{grid-column:1/-1}
+.reportsLoading i{height:86px;background:#809eaf30;border-radius:12px}
+@media(prefers-reduced-motion:no-preference){
+ @keyframes ffSweep{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+ :is(.loading.skeleton,.reportsLoading,.calendarTools .skeleton,.assistantPanel[aria-busy=true],.job[aria-busy=true])::after{content:'';position:absolute;inset:0;background:linear-gradient(100deg,transparent 25%,#64d1bd33 50%,transparent 75%);pointer-events:none;animation:ffSweep 1.6s ease-in-out infinite}
+ :is(.compare tr,.reports details[open]>button,.reminderCard,.expandedSchedule section,.assistantPanel .conversation,.workTools details[open]>button){animation:showPanel .2s ease-out}
+ .workTools button:active,.calendarTools button:active,.reports button:active{transform:scale(.97)}
+ .reportRow:hover,.briefingEvent:hover{transform:translateX(2px)}
+}

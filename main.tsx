@@ -1283,7 +1283,7 @@ function App() {
           </>
         );
       case "Analytics":
-        return <React.Suspense fallback={<p role="status">Loading reports…</p>}><Dashboard d={d} open={open} select={select}/></React.Suspense>;
+        return <React.Suspense fallback={<div className="reportsLoading" role="status"><span>Loading reports…</span><i/><i/><i/></div>}><Dashboard d={d} open={open} select={select}/></React.Suspense>;
       case "Compare properties":
         return <Compare d={d} select={select} ask={q=>search({preventDefault(){}},q)}/>;
       case "Profile":
@@ -1439,7 +1439,7 @@ function App() {
           />{" "}
         </div>
         <aside className={"right " + (tab === "Calendar" ? "visible" : "")}>
-          {rail?<section className="assistantPanel">
+          {rail?<section className="assistantPanel" style={{position:"relative"}} aria-busy={!!pending}>
             <button onClick={()=>setRail(false)}>Return to calendar</button>
             <h2>Assistant</h2>
             <form onSubmit={e=>search(e)}><input aria-label="Ask about your records" value={q} onChange={e=>type(e.target.value)}/><button disabled={!!pending}>Ask</button><button type="button" onClick={voice} aria-label="Microphone"><Mic/></button></form>
@@ -1566,7 +1566,7 @@ function App() {
         ))}
       </nav>
       {jobs && (
-        <div className="job">
+        <div className="job" role="status" aria-busy={!!jobs.pending}>
           <div className="row">
             <b>
               {jobs.pending ? jobs.step || "Indexing" : jobs.failed ? "Processing finished with failures" : "Indexing complete"} · {Math.round(100 * (1 - jobs.pending / jobs.total))}%

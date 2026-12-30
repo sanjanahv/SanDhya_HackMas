@@ -20,7 +20,15 @@ await page.route('**/api/state',async route=>{
 await page.route('**/api/media/*',r=>r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="800" height="450"><rect width="800" height="450" fill="teal"/></svg>'}));
 await page.goto(origin);
 await page.getByText('Explore demo account').click();
-const shot=n=>page.screenshot({path:'tmp/acceptance/'+n+'.png'});
+const audit=[];
+const shot=async n=>{
+ await page.screenshot({path:'tmp/acceptance/'+n+'.png'});
+ if(![1440,320,'dark','assistant','week','client','compare','zoom','analytics','trends'].includes(n))return;
+ if(!await page.evaluate(()=>!!window.axe))await page.addScriptTag({path:'node_modules/axe-core/axe.min.js'});
+ const findings=await page.evaluate(async()=>{const r=await window.axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}});return r.violations.map(v=>[v.id,v.nodes.map(node=>[node.target.join(' '),node.failureSummary])])});
+ audit.push([n,findings]);
+ (await import('node:fs')).writeFileSync('tmp/acceptance/audit.json',JSON.stringify(audit));
+};
 for(const [width,height] of [[1920,1080],[1440,900],[1366,768],[1280,720],[1024,768],[768,1024],[430,932],[390,844],[360,800],[320,568],[844,390]]){
  await page.setViewportSize({width,height});await page.locator('.workTools').waitFor();await shot(width);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width)
@@ -56,5 +64,5 @@ await page.getByLabel('Corner site').check();
 await page.getByText('Add anonymous count').click();
 await page.getByText(/1 logged requests/).waitFor();
 await shot('trends');
-assert.deepEqual(errors,[]);console.log('Passed browser checks');
+assert.deepEqual(errors,[]);assert.deepEqual(audit.filter(([,rows])=>rows.length),[]);console.log('Passed browser checks');
 }finally{await browser.close()}

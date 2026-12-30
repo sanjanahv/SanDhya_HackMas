@@ -23,3 +23,7 @@ main.tsx, WorkspaceControls.tsx and premium.css add an assistant rail, theme pre
 ## Follow-up after 8d62e22
 
 WorkspaceControls, premium.css, main and useModalFocus now support drag and pinch, keyboard zoom, nested Escape handling, conflict alternatives and improved dark map and sidebar contrast. Typecheck and build passed. Isolated Chromium with synthetic photos checked all ten specified viewport widths and landscape 844×390 for document overflow, theme reload, assistant toggle, client and comparison dialogs, zoom and Escape, dashboard and uncaught errors. Screenshots kept outside Git. This is not a screen reader audit or hardware touch certification.
+
+## Acceptance follow-up from edc46aa
+
+Added axe-core to browser acceptance, fixed contrast findings and added motion-aware loading states. Automated WCAG checks across ten states passed. Run npm ci before browser verification.

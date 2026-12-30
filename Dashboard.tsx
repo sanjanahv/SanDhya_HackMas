@@ -29,7 +29,7 @@ export default function Dashboard({d,open,select}){
  {['start','end'].map(k=><label key={k}>{k}<input type="date" value={filters[k]||''} onChange={e=>update(k,e.target.value)}/></label>)}
  {Object.entries(options).map(([k,list])=><label key={k}>{k}<select value={filters[k]||''} onChange={e=>update(k,e.target.value)}><option value="">All</option>{Array.from(new Set<string>(list.filter(Boolean))).map(v=><option key={v}>{v}</option>)}</select></label>)}
  <button onClick={()=>{set({});search('');filter(null);view('inventory')}}>Reset</button>
- {error?<p role="alert">{error}</p>:!r?<p role="status">Calculating metrics…</p>:<>
+ {error?<p role="alert">{error}</p>:!r?<div className="reportsLoading" role="status"><span>Calculating metrics…</span><i/><i/><i/></div>:<>
  <h3>{r.summary}</h3><p>{r.coverage}</p>
  {['pdf','xlsx'].map(k=><a key={k} href={base+'/api/analytics?'+params+'&export='+k} download>Download {k.toUpperCase()} </a>)}
  <Demand report={r} locations={options.location} refresh={()=>reload(n=>n+1)}/>
