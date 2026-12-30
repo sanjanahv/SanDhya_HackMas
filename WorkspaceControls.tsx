@@ -12,7 +12,7 @@ export function WorkspaceControls({open,toggle}){
  },[mode]);
  useEffect(()=>{widths.forEach((w,i)=>{document.documentElement.style.setProperty(i?'--right':'--left',w+'px');localStorage[i?'flowRight':'flowLeft']=w})},[widths]);
  return <div className="workTools"><button onClick={toggle}>Assistant</button><button onClick={()=>open('Compare properties')}>Compare</button>
- <details><summary>View</summary><select aria-label="Theme" value={mode} onChange={e=>setMode(e.target.value)}>{['light','dark','system'].map(v=><option key={v}>{v}</option>)}</select>
+ <details><summary>View</summary><button onClick={()=>open('Analytics')}>Analytics</button><select aria-label="Theme" value={mode} onChange={e=>setMode(e.target.value)}>{['light','dark','system'].map(v=><option key={v}>{v}</option>)}</select>
  {widths.map((w,i)=><label key={i}>{i?'Calendar / AI':'Clients'}<input type="range" min="245" max="420" value={w} onDoubleClick={()=>resize([265,320])} onChange={e=>resize(widths.map((x,j)=>i===j?+e.target.value:x))}/></label>)}
  <button onClick={()=>resize([265,320])}>Reset workspace</button></details></div>
 }

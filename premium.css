@@ -8,3 +8,5 @@
 :focus-visible{outline:3px solid #0bb399;outline-offset:2px}
 @media(max-width:940px){.workTools label{display:none}.workTools{top:52px;font-size:12px}.workTools button{padding:6px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
+
+article[aria-label="Analytics"],article[aria-label="Compare properties"]{width:min(94vw,980px);max-width:94vw}.reports label{display:inline-grid;margin:5px;max-width:95%}.reports select{max-width:100%}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin:16px 0}.metrics div,.reports details,.reportRow{border:1px solid #799ba755;padding:12px;border-radius:12px;margin:4px 0}.metrics strong{display:block;font-size:22px}.reports summary{cursor:pointer}.reportRow{display:block;text-align:left;width:100%;overflow-wrap:anywhere}.reports a{color:inherit;margin-right:10px}

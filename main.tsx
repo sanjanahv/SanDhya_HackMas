@@ -74,6 +74,7 @@ const badge = (s) =>
   ) : null;
 import {Inspector,Compare,WorkspaceControls} from './WorkspaceControls';
 import './premium.css';
+const Dashboard=React.lazy(()=>import('./Dashboard'));
 function App() {
   const [rail,setRail]=useState(false);
   const [inspect,setInspect]=useState(false);
@@ -1270,6 +1271,8 @@ function App() {
             })}
           </>
         );
+      case "Analytics":
+        return <React.Suspense fallback={<p role="status">Loading reports…</p>}><Dashboard d={d} open={open} select={select}/></React.Suspense>;
       case "Compare properties":
         return <Compare d={d} select={select} ask={q=>search({preventDefault(){}},q)}/>;
       case "Profile":
