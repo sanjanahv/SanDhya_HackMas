@@ -10,3 +10,35 @@
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
 
 article[aria-label="Analytics"],article[aria-label="Compare properties"]{width:min(94vw,980px);max-width:94vw}.reports label{display:inline-grid;margin:5px;max-width:95%}.reports select{max-width:100%}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin:16px 0}.metrics div,.reports details,.reportRow{border:1px solid #799ba755;padding:12px;border-radius:12px;margin:4px 0}.metrics strong{display:block;font-size:22px}.reports summary{cursor:pointer}.reportRow{display:block;text-align:left;width:100%;overflow-wrap:anywhere}.reports a{color:inherit;margin-right:10px}
+
+.photoViewport{height:70dvh;overflow:auto;touch-action:none;overscroll-behavior:contain;cursor:grab;user-select:none}
+.photoViewport:active{cursor:grabbing}
+.inspect .photoViewport .ff-photo{width:min(100%,calc(63dvh * var(--zoom) * var(--ratio)))}
+.inspect .photoViewport .ff-photo img.full{width:100%;max-height:none!important;object-fit:contain}
+.inspect button,.workTools button,.workTools summary,.calendarTools summary{min-height:40px}
+.inspect{padding:16px 16px max(16px,env(safe-area-inset-bottom))}
+.workTools details[open]{max-height:60dvh;overflow:auto;box-shadow:0 10px 25px #081d3233}
+[role=dialog],.assistantPanel,.reports,.calendarTools{overflow-wrap:anywhere}
+.assistantPanel input,.calendarTools input,.reports input,.reports button,.calendarTools select{max-width:100%;min-width:0}
+[data-theme=dark] :is(.ff-evidence,.ff-tags span,.briefingEvent,.conversation,.scheduleReview,.compareScroll,.profile,.search,.result,.people,.agendaDay,.asked,.outline,.stage,.badge,.conflictNotice,.askBar,.filters,.tabs,.clientRow,.stageBar,.list,.actions,.reports details,.metrics div,.reportRow,article>div,article>section,article form,article label,article th,article td,aside>div,aside>section,header form,header label){background:#163646!important;color:#effffb!important;border-color:#496672!important}
+[data-theme=dark] :is(.primary,button.active,.selected,.today){background:#006c60!important;color:white!important}
+[data-theme=dark] :is(.ff-evidence,.conversation,.reports) a{color:#89e7ce}
+[data-theme=dark] :is(input,textarea)::placeholder{color:#aec5cc}
+[data-theme=dark] button:disabled{opacity:.65}
+[data-theme=dark] .diff td{background:#125047!important}
+@media(prefers-reduced-motion:no-preference){
+@keyframes showPanel{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+.assistantPanel,.workTools details[open],.reports,.calendarTools details[open]>:not(summary),.metrics,.inspect[open]{animation:showPanel .2s ease-out}
+.compare img{transition:transform .16s}.compare img:hover{transform:scale(1.08)}
+}
+@media(max-width:680px){.workTools{top:62px;max-width:96vw}.workTools button,.workTools summary,.calendarTools button,.inspect button{min-height:44px}.inspect{padding:6px}.inspect button{font-size:13px}.reports label{display:grid}.reports input,.reports select{width:100%}}
+
+[data-theme=dark] :is(.location,.mapTop button,.controls button,.legend,.strip,.dockActions button,.segments button,.me,.micButton,.add,.suggest,.suggest button,.answerBox,.audioRow,.audioCtl,.site,.appt,.dateTile,.profileLine,.multiClients,.parcelInfo,.filter,.agendaDay,.login form,.login,.asked,.job,.briefingEvent,.slotChoices button,.turnActions button,.ff-evidence,.ff-tags span,article .row,article .grid,article .grid button,article table,article>div>div,article section,article footer){background:#183c4b!important;color:#ecffff!important;border-color:#507180!important}
+[data-theme=dark] :is(.event span,.legend span,.strip span,.ff-evidence span,.answerBox span,.client span,.caption,.conversation span){color:#d0e4ed!important}
+[data-theme=dark] :is(.segments button[aria-pressed=true],.segments button.active,.micButton,.add,.me){background:#006c60!important;color:#fff!important}
+[data-theme=dark] .stage.Sold i{background:#3cdb94!important}
+[data-theme=dark] .stage.Reserved i{background:#ffce4e!important}
+[data-theme=dark] .stage.Available i{background:#b8c5ce!important}
+[data-theme=dark] .workTools summary,[data-theme=dark] .workTools button{color:#ecffff!important}
+@media(min-width:941px) and (max-width:1300px){.workTools{top:110px}}
+@media(max-width:390px){.workTools summary{white-space:nowrap}}

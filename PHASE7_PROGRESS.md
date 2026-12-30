@@ -19,3 +19,7 @@ will reuse the existing interface without changing Dhyan's voice pipeline.
 ## Workspace checkpoint based on ffd896a
 
 main.tsx, WorkspaceControls.tsx and premium.css add an assistant rail, theme preferences, panel range controls, comparison and full-screen evidence inspection. No schema changes. Reset workspace restores widths. TypeScript and Vite passed with a bundle-size warning. Device renders, full contrast and keyboard audit, gesture coverage and overlay alignment remain open.
+
+## Follow-up after 8d62e22
+
+WorkspaceControls, premium.css, main and useModalFocus now support drag and pinch, keyboard zoom, nested Escape handling, conflict alternatives and improved dark map and sidebar contrast. Typecheck and build passed. Isolated Chromium with synthetic photos checked all ten specified viewport widths and landscape 844×390 for document overflow, theme reload, assistant toggle, client and comparison dialogs, zoom and Escape, dashboard and uncaught errors. Screenshots kept outside Git. This is not a screen reader audit or hardware touch certification.

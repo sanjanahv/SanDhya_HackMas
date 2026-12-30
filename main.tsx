@@ -136,6 +136,7 @@ function App() {
   const dismissal = React.useRef<number>(undefined);
   const [closing, setClosing] = useState(false);
   function open(m, r: any = {}) {
+    setInspect(false);
     window.clearTimeout(dismissal.current);
     setClosing(false);
     if (m === "Client profile") remember({ id: r.id });
@@ -690,7 +691,11 @@ function App() {
         if(kind==='meetings'&&!del&&!complete){
           const check=await api('calendar/conflicts',{time:item.time,end:item.end||null,id:item.id});
           if(check.conflicts.length||check.outsideHours){
-            if(!confirm('Calendar warning: '+check.conflicts.length+' overlapping or buffered events'+(check.outsideHours?' and outside configured working time':'')+'. Save anyway after review?'))return;
+            const minutes=item.end?Math.round((Date.parse(item.end)-Date.parse(item.time))/60000):60;
+            const slots=minutes>=15&&minutes<=240&&minutes%15===0?await api('calendar/availability?day='+item.time.slice(0,10)+'&duration='+minutes):null;
+            const alternatives=slots?.slots.slice(0,3).map(v=>v.time.slice(11)).join(', ');
+            const details=check.details.map(c=>c.title+' · '+c.time+' · '+c.overlapMinutes+' minutes overlap').join('\n');
+            if(!confirm([item.title+' · '+item.time,details,check.outsideHours?'Outside working hours':'',alternatives?'Other recorded openings: '+alternatives:'', 'Save anyway? Cancel to edit.'].filter(Boolean).join('\n')))return;
             conflictReviewed=true;
           }
         }
