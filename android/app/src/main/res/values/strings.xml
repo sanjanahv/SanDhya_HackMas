@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">FlowFiles Real Estate</string>
+    <string name="title_activity_main">FlowFiles Real Estate</string>
+    <string name="package_name">in.flowfiles.realestate</string>
+    <string name="custom_url_scheme">in.flowfiles.realestate</string>
+</resources>

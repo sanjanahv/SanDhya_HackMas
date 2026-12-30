@@ -1,0 +1,124 @@
+{
+  "template_groups": 485,
+  "grouped_cv_balanced_accuracy": {
+    "0.15": 0.77115,
+    "0.45": 0.79422,
+    "1.5": 0.8106,
+    "4": 0.80698,
+    "10": 0.78779
+  },
+  "ridge": 1.5,
+  "examples": 3146,
+  "held_out": 97,
+  "per_class": {
+    "status": {
+      "correct": 5,
+      "total": 9
+    },
+    "details": {
+      "correct": 5,
+      "total": 5
+    },
+    "notes": {
+      "correct": 5,
+      "total": 5
+    },
+    "meetings": {
+      "correct": 4,
+      "total": 5
+    },
+    "agenda": {
+      "correct": 4,
+      "total": 5
+    },
+    "action": {
+      "correct": 5,
+      "total": 5
+    },
+    "visual": {
+      "correct": 5,
+      "total": 5
+    },
+    "projects": {
+      "correct": 8,
+      "total": 8
+    },
+    "directory": {
+      "correct": 8,
+      "total": 8
+    },
+    "completed": {
+      "correct": 7,
+      "total": 8
+    },
+    "sales": {
+      "correct": 10,
+      "total": 10
+    },
+    "inventory": {
+      "correct": 8,
+      "total": 8
+    },
+    "outcomes": {
+      "correct": 6,
+      "total": 8
+    },
+    "unsupported": {
+      "correct": 7,
+      "total": 8
+    }
+  },
+  "correct": 87,
+  "misses": [
+    [
+      "which land parcels are no longer on the market",
+      "status",
+      "inventory"
+    ],
+    [
+      "number of confirmed clients",
+      "status",
+      "directory"
+    ],
+    [
+      "what is the status of the client named Dhyan",
+      "status",
+      "meetings"
+    ],
+    [
+      "how many clients have made a positive decision",
+      "status",
+      "outcomes"
+    ],
+    [
+      "when was the previous face to face with Anil",
+      "meetings",
+      "visual"
+    ],
+    [
+      "who am I seeing on Thursday",
+      "agenda",
+      "meetings"
+    ],
+    [
+      "have we wrapped up any visits",
+      "completed",
+      "meetings"
+    ],
+    [
+      "how many confirmed on Friday",
+      "outcomes",
+      "inventory"
+    ],
+    [
+      "find the buyer who last turned down a plot",
+      "outcomes",
+      "details"
+    ],
+    [
+      "how large was our turnover",
+      "unsupported",
+      "completed"
+    ]
+  ]
+}

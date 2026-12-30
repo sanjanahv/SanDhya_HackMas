@@ -1,0 +1,6 @@
+{
+  "appId": "in.flowfiles.realestate",
+  "appName": "FlowFiles Real Estate",
+  "webDir": "dist",
+  "android": { "allowMixedContent": false }
+}

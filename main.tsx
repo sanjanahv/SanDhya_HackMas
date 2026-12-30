@@ -1,0 +1,1536 @@
+import {
+  AssistantSettings,
+  options,
+  recordQuestion,
+  resetOptions,
+} from "./AssistantSettings";
+import { checkAnswer } from "./checkAnswer";
+import { Waveform } from "./Waveform";
+import React, { useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  Layers3,
+  Search,
+  Mic,
+  Camera,
+  FolderUp,
+  Users,
+  Plus,
+  CalendarDays,
+  ChevronRight,
+  ChevronLeft,
+  X,
+  Map as MapIcon,
+  Images,
+  ArrowRight,
+  LogOut,
+  Pencil,
+  Clock,
+  MapPin,
+  Mail,
+  Phone,
+  Trash2,
+  Check,
+  Cloud,
+  Expand,
+} from "lucide-react";
+import { SiteMap } from "./Map";
+import Import from "./Import";
+import { api, media, date, fmt, hour, colors, connect, sync } from "./api";
+import "./style.css";
+import { AskBar, PhotoDock } from "./Workspace";
+import "./workspace.css";
+import { Answer, Stage, hush } from "./Answer";
+import { googleWindow } from "./api";
+const logo = (
+  <div className="logo">
+    <em>
+      <Layers3 size={25} />
+    </em>
+    <div>
+      FlowFiles<small>REAL ESTATE</small>
+    </div>
+  </div>
+);
+const initials = (c) =>
+  c.name
+    .split(" ")
+    .map((n) => n[0])
+    .slice(0, 2)
+    .join("");
+const badge = (s) =>
+  s ? (
+    <span className={"badge " + s.status}>
+      <i style={{ background: colors[s.status] }} />
+      {s.status}
+    </span>
+  ) : null;
+function App() {
+  const [listener, setListener] = useState<any>(null);
+  useEffect(
+    () => () => {
+      listener?.abort?.();
+    },
+    [listener],
+  );
+  const [d, data] = useState<any>(),
+    [user, login] = useState(localStorage.flow || ""),
+    [tab, go] = useState("Map"),
+    [filter, find] = useState(""),
+    [preview, previewPhoto] = useState(""),
+    [bucket, setBucket] = useState("All"),
+    [q, type] = useState(""),
+    [msg, note] = useState(""),
+    [day, choose] = useState(date()),
+    [modal, show] = useState(""),
+    [item, set] = useState<any>({}),
+    [jobs, progress] = useState<any>(),
+    [results, hits] = useState<any>(),
+    [answer, setAnswer] = useState<any>(),
+    [context, remember] = useState<any>({}),
+    [focus, fly] = useState(null),
+    [linked, link] = useState(false),
+    [pending, busy] = useState(""),
+    [marked, mark] = useState(true),
+    [saving, savingNow] = useState(false);
+  const searchSequence = React.useRef(0);
+  const dismissal = React.useRef<number>(undefined);
+  const [closing, setClosing] = useState(false);
+  function open(m, r: any = {}) {
+    window.clearTimeout(dismissal.current);
+    setClosing(false);
+    if (m === "Client profile") remember({ id: r.id });
+    if (m === "Property details") remember({ site: r.id, id: r.client });
+    if (m === "Photograph")
+      remember({ photo: r.id, site: r.site, id: r.client });
+    set({ ...r });
+    show(m);
+    note("");
+    mark(true);
+  }
+  function finishClose() {
+    window.clearTimeout(dismissal.current);
+    show("");
+    setClosing(false);
+  }
+  function close() {
+    hush();
+    note("");
+    if (
+      !document.querySelector(".shade") ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      show("");
+      return;
+    }
+    setClosing(true);
+    window.clearTimeout(dismissal.current);
+    // Fail safe if the browser suspends CSS animations in the background.
+    dismissal.current = window.setTimeout(finishClose, 750);
+  }
+  async function refresh() {
+    try {
+      data(await api("state"));
+    } catch (e) {
+      note(e.message);
+    }
+  }
+  useEffect(() => {
+    refresh();
+    window.onkeydown = (e) => {
+      if (e.key === "Escape") close();
+    };
+  }, []);
+  async function save(kind, row, del = false) {
+    data(await api("change", { kind, row, delete: del }));
+  }
+  const select = React.useCallback((s) => {
+    go("Map");
+    open("Property details", s);
+    fly(s);
+  }, []);
+  if (!d)
+    return (
+      <div className="loading">
+        {msg || "Opening FlowFiles…"}
+        {msg && <button onClick={refresh}>Retry</button>}
+      </div>
+    );
+  const { clients, sites, meetings, photos } = d;
+  const client = (id) => clients.find((c) => c.id === id),
+    site = (id) => sites.find((s) => s.id === id);
+  const now = new Date(),
+    past = (e) => !!e.completed || new Date(e.time) <= now;
+  const history = meetings.slice().sort((a, b) => a.time.localeCompare(b.time));
+  const latest = (c) =>
+    history
+      .filter((e) => past(e) && e.client === c.id)
+      .map((e) => e.completed || e.time)
+      .sort()
+      .at(-1);
+  const dayObj = new Date(day + "T12:00"),
+    month = dayObj.getMonth(),
+    year = dayObj.getFullYear();
+  const events = history.filter((e) => e.time.startsWith(day));
+  const loginAs = (email) => {
+    localStorage.flow = email;
+    login(email);
+  };
+  if (!user)
+    return (
+      <main className="login">
+        <div
+          className="hero"
+          style={{
+            backgroundImage: photos.length
+              ? "linear-gradient(0deg,#061c25d9,transparent 77%),url(" +
+                media(photos[Math.min(4, photos.length - 1)], "") +
+                ")"
+              : "",
+          }}
+        >
+          {logo}
+          <div>
+            <h1>West Bengaluru</h1>
+            <small>Land and property workspace</small>
+          </div>
+        </div>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            let v = new FormData(e.currentTarget);
+            if (
+              v.get("email") === "demo@flowfiles.local" &&
+              v.get("password") === "demo"
+            )
+              loginAs(v.get("email"));
+            else note("Use the demo credentials below.");
+          }}
+        >
+          {logo}
+          <h1>Welcome back</h1>
+          <p>Sign in to your real estate workspace.</p>
+          <label>
+            Email address
+            <input
+              name="email"
+              type="email"
+              required
+              placeholder="demo@flowfiles.local"
+            />
+          </label>
+          <label>
+            Password
+            <input
+              name="password"
+              type="password"
+              required
+              placeholder="Enter password"
+            />
+          </label>
+          <button className="primary">
+            Sign in <ArrowRight />
+          </button>
+          <button
+            type="button"
+            className="outline"
+            onClick={() => loginAs("demo@flowfiles.local")}
+          >
+            Explore demo account
+          </button>
+          <small>{msg || "Demo login · demo@flowfiles.local / demo"}</small>
+        </form>
+      </main>
+    );
+  function meeting(c = "", s = "") {
+    open("Schedule meeting", {
+      id: crypto.randomUUID(),
+      client: c,
+      site: s,
+      title: "Site visit",
+      time: day + "T10:00",
+      notes: "",
+    });
+  }
+  function event(e) {
+    return (
+      <button
+        key={e.id}
+        className={"event " + (past(e) ? "past" : "")}
+        onClick={() => open("Edit meeting", e)}
+      >
+        <div>
+          <small>
+            {hour(e.time)} · {fmt(e.time)}
+          </small>
+          <strong>{e.title}</strong>
+          {!e.completed && (
+            <small>{past(e) ? "Awaiting outcome" : "Scheduled"}</small>
+          )}
+          {e.outcome && (
+            <b className="done">
+              <Check />
+              {e.outcome}
+            </b>
+          )}
+          <span>
+            {client(e.client)?.name} · {e.site}
+          </span>
+          {e.notes && <p>{e.notes}</p>}
+        </div>
+        <ChevronRight />
+      </button>
+    );
+  }
+  function avatar(c) {
+    return (
+      <em className={"avatar c" + (clients.indexOf(c) % 5)}>{initials(c)}</em>
+    );
+  }
+  function clientRow(c) {
+    let s =
+        sites.find((s) => s.client === c.id) ||
+        sites.find((s) => s.interests[c.id]),
+      time = latest(c);
+    return (
+      <button
+        key={c.id}
+        className="client"
+        onClick={() => open("Client profile", c)}
+      >
+        {avatar(c)}
+        <div>
+          <b>{c.name}</b>
+          <small>{s ? s.id + " · " + s.name : "No site linked"}</small>
+          <Stage value={c.stage} />
+        </div>
+        <time>{time ? fmt(time) : "New"}</time>
+      </button>
+    );
+  }
+
+  async function search(e, query = q) {
+    e.preventDefault();
+    if (!query.trim()) {
+      hits(null);
+      return;
+    }
+    if (modal === "FlowFiles answer" || modal === "Search results")
+      finishClose();
+    const seq = ++searchSequence.current;
+    busy("Checking records…");
+    hush();
+    type(query);
+    try {
+      let a = checkAnswer(
+        query,
+        d,
+        await api("ask", { q: query, context, cloud: options() }),
+      );
+      if (seq !== searchSequence.current) return;
+      if (
+        linked &&
+        (a.hasCalendar || ["calendar", "changes"].includes(a.kind))
+      ) {
+        try {
+          const google = await googleWindow(d);
+          a = checkAnswer(
+            query,
+            d,
+            await api("ask", {
+              q: query,
+              context,
+              google,
+              cloud: a.engine?.startsWith("OpenAI") ? { language: true } : {},
+            }),
+          );
+        } catch {
+          a.warning =
+            "Google Calendar could not be refreshed. Showing local records only.";
+          a.text =
+            "Google Calendar is unavailable. Local records only. " + a.text;
+        }
+      }
+      if (seq !== searchSequence.current) return;
+      if (
+        a.missingClient ||
+        a.kind === "clarify" ||
+        (a.clients?.length > 1 && a.sites?.length !== 1) ||
+        (a.sites?.length > 1 && a.clients?.length !== 1)
+      )
+        remember({});
+      else {
+        const photo =
+          a.photos?.length === 1
+            ? photos.find((p) => p.id === a.photos[0].id)
+            : null;
+        const id =
+          (a.clients?.length === 1 ? a.clients[0] : null) ||
+          photo?.client ||
+          (a.events?.length === 1 ? a.events[0].client : null);
+        const selected =
+          (a.sites?.length === 1 ? a.sites[0] : null) || photo?.site;
+        const same =
+          (!!id &&
+            id === context.id &&
+            (!selected || selected === context.site)) ||
+          (!id && !!selected && selected === context.site);
+        remember({
+          ...(same ? context : {}),
+          ...(id ? { id } : {}),
+          ...(selected ? { site: selected } : {}),
+          ...(photo ? { photo: photo.id } : {}),
+          ...(a.kind === "history" && selected ? { sale: true } : {}),
+        });
+      }
+      if (a.events?.length) choose(a.events[0].time.slice(0, 10));
+      if (a.sites?.length === 1) fly({ ...site(a.sites[0]) });
+      setAnswer(a);
+      hits(a.kind === "visual" ? a.photos : null);
+      go("Map");
+      open(a.kind === "visual" ? "Search results" : "FlowFiles answer");
+    } catch (e) {
+      if (seq === searchSequence.current) note(e.message);
+    } finally {
+      if (seq === searchSequence.current) busy("");
+    }
+  }
+  function voice() {
+    if (listener) {
+      listener.stop();
+      return;
+    }
+    hush();
+    if (d.cloudReady && options().voice)
+      return void recordQuestion(
+        setListener,
+        (text) => search({ preventDefault() {} }, text),
+        note,
+        busy,
+      );
+    const Rec =
+      (window as any).SpeechRecognition ||
+      (window as any).webkitSpeechRecognition;
+    if (!Rec)
+      return note("Voice unavailable. Try Chrome with microphone access.");
+    let r = new Rec();
+    r.lang = "en-IN";
+    r.interimResults = true;
+    r.onstart = () => setListener(r);
+    r.onresult = (e) => {
+      type(e.results[0][0].transcript);
+
+      if (e.results[0].isFinal)
+        search({ preventDefault() {} }, e.results[0][0].transcript);
+    };
+    r.onerror = (e) => note("Voice input: " + e.error);
+    r.onend = () => {
+      setListener(null);
+      document.querySelector<HTMLInputElement>("#query")?.focus();
+    };
+    try {
+      r.start();
+    } catch {
+      note("Voice unavailable. Type your question instead.");
+    }
+  }
+  function pictures(a) {
+    return (
+      <div className="grid">
+        {a.map((m) => (
+          <button key={m.id} onClick={() => open("Photograph", m)}>
+            <img
+              src={media(m)}
+              title={m.landmark}
+              alt={m.landmark || m.address}
+              loading="lazy"
+            />
+            <span>{m.site}</span>
+          </button>
+        ))}
+        {!a.length && <p>No photos yet.</p>}
+      </div>
+    );
+  }
+  function details(isClient) {
+    let c = isClient ? client(item.id) : client(item.client),
+      ss = isClient ? sites.filter((s) => s.interests[c.id]) : [site(item.id)],
+      ids = ss.map((s) => s.id);
+    const a = photos.filter(
+      (m) =>
+        ids.includes(m.site) ||
+        (isClient &&
+          (m.client === item.id || m.referenceClients?.includes(item.id))),
+    );
+    const ev = history.filter((e) =>
+      isClient ? e.client === item.id : e.site === item.id,
+    );
+    return (
+      <>
+        <div className="row">
+          <h2>{isClient ? c.name : item.id}</h2>
+          <button
+            className="outline"
+            onClick={() =>
+              open(isClient ? "Edit client" : "Edit property", item)
+            }
+          >
+            <Pencil /> Edit
+          </button>
+        </div>
+        {isClient ? (
+          <div className="profileLine">
+            <span>Client status</span>
+            <Stage value={c.stage} />
+          </div>
+        ) : (
+          <>
+            <h3>Linked clients</h3>
+            {Object.entries(ss[0].interests).map(([id, v]) => (
+              <button
+                key={id}
+                className="site"
+                onClick={() => open("Client profile", client(id))}
+              >
+                {client(id)?.name}
+                <Stage value={v} />
+                <ChevronRight />
+              </button>
+            ))}
+          </>
+        )}
+        {ss.map((s) => (
+          <button
+            className="site"
+            key={s.id}
+            onClick={() => (isClient ? select(s) : open("Edit property", s))}
+          >
+            <MapPin />
+            <div>
+              <b>
+                {s.id} · #{s.number} · {s.name}
+              </b>
+              <small>
+                {isClient && <Stage value={s.interests[c.id]} />}
+                {s.lat.toFixed(6)}, {s.lon.toFixed(6)} · {s.record} m²
+              </small>
+              <small>
+                Outline ≈ {s.area} m² ·{" "}
+                {Math.abs(s.area / Number(s.record) - 1) > 0.1
+                  ? "Area mismatch · manual check required"
+                  : "BDA auction map · verify by survey"}
+              </small>
+            </div>
+            {badge(s)}
+          </button>
+        ))}
+        {c && (
+          <section>
+            {!isClient && (
+              <button onClick={() => open("Client profile", c)}>
+                {avatar(c)}
+                {c.name}
+                <ChevronRight />
+              </button>
+            )}
+            <p>
+              {c.email} · {c.phone}
+            </p>
+            <b>Client notes</b>
+            <p>{c.notes || "No notes yet"}</p>
+          </section>
+        )}
+        <h3>
+          {isClient ? "Photographs" : "Parcel photographs"}
+          {a.length > 0 ? " · " + a.length : ""}
+        </h3>
+        {a.some((m) => m.demoReference) && (
+          <small>
+            Listing references reflect client interests. They are not verified
+            parcel photos.
+          </small>
+        )}
+        {!isClient && !a.length ? (
+          <div className="parcelInfo">
+            <p>
+              No photograph has been linked to this parcel. Client status pins
+              mark approximate listing locations.
+            </p>
+            <button
+              className="outline"
+              onClick={() => {
+                close();
+                go("Map");
+                fly({ photoOverview: true });
+              }}
+            >
+              <MapPin />
+              View all photo locations
+            </button>
+          </div>
+        ) : (
+          pictures(a)
+        )}
+        <div className="row">
+          <h3>Appointments</h3>
+          <button className="outline" onClick={() => meeting(c?.id, ids[0])}>
+            <Plus />
+            Meeting
+          </button>
+        </div>
+        {ev.filter((e) => !past(e)).map(event)}
+        {ev.every(past) && <small>No upcoming meetings</small>}
+        <h3>Meeting history</h3>
+        {ev.filter(past).reverse().map(event)}
+        {!ev.length && <p>No meetings recorded.</p>}
+      </>
+    );
+  }
+  function editor() {
+    const kind = modal.includes("client")
+      ? "clients"
+      : modal.includes("property")
+        ? "sites"
+        : "meetings";
+    const bind = (k) => ({
+      value: item[k] || "",
+      onChange: (e) => set({ ...item, [k]: e.target.value }),
+    });
+    async function submit(del = false, complete = "") {
+      const previous = site(item.site);
+      const reassign = !!(
+        complete &&
+        previous?.client &&
+        previous.client !== item.client &&
+        complete !== "Rejected"
+      );
+      if (
+        reassign &&
+        !confirm(
+          "This site is linked to " +
+            client(previous.client)?.name +
+            ". Replace that assignment with this meeting outcome?",
+        )
+      )
+        return;
+      savingNow(true);
+      try {
+        if (kind === "meetings" && (item.googleId || (linked && !del)))
+          await sync(item, del);
+        if (complete) {
+          data(await api("change", { kind, row: item, complete, reassign }));
+          fly({ ...site(item.site) });
+        } else await save(kind, item, del);
+        if (kind === "meetings") choose(item.time.slice(0, 10));
+        close();
+      } catch (e) {
+        note(e.message);
+      } finally {
+        savingNow(false);
+      }
+    }
+    return (
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
+      >
+        {kind === "clients" ? (
+          <>
+            <label>
+              Full name
+              <input required {...bind("name")} />
+            </label>
+            <label>
+              Phone
+              <input type="tel" {...bind("phone")} />
+            </label>
+            <label>
+              Email
+              <input type="email" {...bind("email")} />
+            </label>
+            <label>
+              Add an enquiry or reserve an available plot
+              <select {...bind("site")}>
+                <option value="">No additional property</option>
+                {sites
+                  .filter((s) => !s.interests[item.id] && s.status !== "Sold")
+                  .map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.id} · #{s.number} · {s.name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          </>
+        ) : (
+          <>
+            {kind === "sites" ? (
+              <>
+                <h2>
+                  {item.id} · {item.name}
+                </h2>
+                <label>
+                  Status
+                  <select {...bind("status")}>
+                    {Object.keys(colors).map((s) => (
+                      <option key={s}>{s}</option>
+                    ))}
+                  </select>
+                </label>
+              </>
+            ) : (
+              <>
+                <label>
+                  Meeting title
+                  <input required {...bind("title")} />
+                </label>
+                <label>
+                  Date and time
+                  <input required type="datetime-local" {...bind("time")} />
+                </label>
+              </>
+            )}
+            {kind === "sites" && (
+              <>
+                <label>Additional client enquiries</label>
+                <div className="multiClients">
+                  {clients
+                    .filter((x) => x.id !== item.client)
+                    .map((x) => (
+                      <label key={x.id}>
+                        <input
+                          type="checkbox"
+                          checked={!!item.interests?.[x.id]}
+                          onChange={(e) => {
+                            let links = { ...item.interests };
+                            if (e.target.checked) links[x.id] = "Enquiry";
+                            else delete links[x.id];
+                            set({ ...item, interests: links });
+                          }}
+                        />
+                        {x.name}{" "}
+                        {item.interests[x.id] && (
+                          <Stage value={item.interests[x.id]} />
+                        )}
+                      </label>
+                    ))}
+                </div>
+              </>
+            )}
+            {item.status !== "Available" && (
+              <label>
+                Client
+                <select
+                  required={kind === "meetings"}
+                  {...bind("client")}
+                  onChange={(e) =>
+                    set({
+                      ...item,
+                      client: e.target.value,
+                      ...(kind === "meetings"
+                        ? {
+                            site:
+                              sites.find((s) => s.interests[e.target.value])
+                                ?.id || "",
+                          }
+                        : {}),
+                    })
+                  }
+                >
+                  <option value="">Select client</option>
+                  {clients.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {kind === "meetings" && (
+              <label>
+                Property
+                <select required {...bind("site")}>
+                  <option value="">Select site</option>
+                  {sites.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.id} · #{s.number} · {s.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </>
+        )}
+        {kind !== "sites" && (
+          <label>
+            Notes
+            <textarea rows={4} {...bind("notes")} />
+          </label>
+        )}
+        {kind === "meetings" && (
+          <small>
+            {linked || item.googleId
+              ? "Sync with Google Calendar"
+              : "Local demo calendar"}
+          </small>
+        )}
+        <div className="row">
+          {modal === "Edit meeting" && (
+            <button
+              disabled={saving}
+              className="danger"
+              type="button"
+              onClick={() => confirm("Delete this meeting?") && submit(true)}
+            >
+              <Trash2 />
+              Delete
+            </button>
+          )}
+          <button disabled={saving} className="primary">
+            <Check />
+            Save changes
+          </button>
+          {modal === "Edit meeting" && (
+            <button
+              className="primary"
+              type="button"
+              disabled={saving}
+              onClick={(e) => {
+                if (e.currentTarget.form.reportValidity()) {
+                  set({ ...item, choosing: true });
+                  requestAnimationFrame(() =>
+                    document
+                      .querySelector(".outcomes")
+                      ?.scrollIntoView({ block: "nearest" }),
+                  );
+                }
+              }}
+            >
+              <Check />
+              Done
+            </button>
+          )}
+        </div>
+        {modal === "Edit meeting" && item.choosing && (
+          <div className="outcomes">
+            <h3>Client interest</h3>
+            <p>
+              {client(item.client)?.name} · {item.site} · Site{" "}
+              {site(item.site)?.number}
+            </p>
+            {[
+              ["Continue meeting", "Reserved"],
+              ["Confirmed", "Sold"],
+              ["Rejected", "Available"],
+            ].map(([choice, status]) => (
+              <button
+                disabled={saving}
+                type="button"
+                key={choice}
+                onClick={() => {
+                  delete item.choosing;
+                  submit(false, choice);
+                }}
+              >
+                {choice}
+                {badge({ status })}
+              </button>
+            ))}
+          </div>
+        )}
+      </form>
+    );
+  }
+  const matches = results
+    ?.map((r) => ({ ...photos.find((m) => m.id === r.id), score: r.score }))
+    .filter((m) => m.id);
+  const groupFor = (c) =>
+    c.stage === "Confirmed"
+      ? "Confirmed"
+      : ["Continue meeting", "New", "Enquiry"].includes(c.stage)
+        ? "In progress"
+        : "Inactive";
+  const clientList = clients
+    .slice()
+    .filter((c) => bucket === "All" || groupFor(c) === bucket)
+    .sort((a, b) => (latest(b) || "").localeCompare(latest(a) || ""))
+    .filter((c) =>
+      (
+        c.name +
+        c.email +
+        c.phone +
+        sites.filter((s) => s.interests[c.id]).map((s) => s.id + s.name)
+      )
+        .toLowerCase()
+        .includes(filter.toLowerCase()),
+    );
+  function body() {
+    switch (modal) {
+      case "Client profile":
+        return details(true);
+      case "Property details":
+        return details(false);
+      case "Add photograph":
+      case "Upload folder":
+        return (
+          <Import
+            folder={modal === "Upload folder"}
+            {...{ data: d, save, progress, refresh, close, notify: note }}
+          />
+        );
+      case "Photo library":
+        return (
+          <>
+            <p>
+              Listing photos show approximate localities. Only confirmed parcel
+              links appear on the map.
+            </p>
+            {pictures(photos)}
+          </>
+        );
+      case "Photograph":
+        return (
+          <>
+            <img
+              key={String(marked)}
+              className="full"
+              src={media(item, marked ? ".jpg" : "")}
+            />
+            <div className="row">
+              <button className="outline" onClick={() => mark(!marked)}>
+                {marked ? "View original" : "View watermark"}
+              </button>
+              <a href={media(item, marked ? ".jpg" : "")} target="_blank">
+                Full size ↗
+              </a>
+            </div>
+            <h3>{item.address}</h3>
+            {item.ref && (
+              <button
+                className="outline"
+                onClick={() => {
+                  close();
+                  go("Map");
+                  fly({ ...item });
+                }}
+              >
+                <MapPin />
+                Show approximate location
+              </button>
+            )}
+            {item.ref && item.landmark && (
+              <p className="landmark">{item.landmark}</p>
+            )}
+            {!item.ref && (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const landmark = String(
+                    new FormData(e.currentTarget).get("landmark") || "",
+                  ).trim();
+                  try {
+                    data(await api("landmark", { id: item.id, landmark }));
+                    set({ ...item, landmark });
+                    hits(null);
+                    note(
+                      "Landmark saved. Search again to see updated matches.",
+                    );
+                  } catch (err) {
+                    note(err.message);
+                  }
+                }}
+              >
+                <label>
+                  Searchable landmark
+                  <input
+                    name="landmark"
+                    maxLength={160}
+                    defaultValue={item.landmark || ""}
+                    placeholder="e.g. White temple beside a blue gate"
+                  />
+                </label>
+                <button className="outline">Save landmark</button>
+              </form>
+            )}
+            {item.referenceClients?.map(
+              (id) => client(id) && clientRow(client(id)),
+            )}
+            {!item.ref && (
+              <>
+                <p>
+                  {item.lat}, {item.lon} · {item.origin}
+                  <br />
+                  {item.date || "Time unknown"}
+                  <br />
+                  {item.notes}
+                </p>
+                <button
+                  className="outline"
+                  onClick={() => {
+                    close();
+                    go("Map");
+                    if (item.lat != null) fly({ ...item });
+                  }}
+                >
+                  <MapPin />
+                  {item.lat == null ? "Location unknown" : "Show coordinates"}
+                </button>
+              </>
+            )}
+            {item.ref && <p>{item.notes}</p>}
+            {!site(item.site) && (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const sid = new FormData(e.currentTarget).get("verifiedSite");
+                  if (
+                    confirm(
+                      "I have verified that this photo belongs to " +
+                        sid +
+                        ". Link it?",
+                    )
+                  ) {
+                    try {
+                      data(
+                        await api("link", {
+                          id: item.id,
+                          site: sid,
+                          verified: true,
+                        }),
+                      );
+                      close();
+                    } catch (e) {
+                      note(e.message);
+                    }
+                  }
+                }}
+              >
+                <label>
+                  Link only after checking the site number
+                  <select required name="verifiedSite" defaultValue="">
+                    <option value="">No verified parcel</option>
+                    {sites.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.id} · #{s.number} · {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button className="outline">Link verified site</button>
+              </form>
+            )}
+            {site(item.site) && (
+              <button onClick={() => select(site(item.site))}>
+                {item.site} ·{" "}
+                {client(item.client || site(item.site).client)?.name ||
+                  "Available"}
+                <ChevronRight />
+              </button>
+            )}
+            {item.objects?.length > 0 && (
+              <p>Possible objects · {item.objects.join(", ")}</p>
+            )}
+            {item.source && (
+              <small>
+                <a href={item.source} target="_blank">
+                  Original property listing ↗
+                </a>{" "}
+                · Location estimated by listing publisher.
+              </small>
+            )}
+          </>
+        );
+      case "FlowFiles answer":
+        return (
+          <>
+            <div className="asked">{answer.query}</div>
+            <Answer
+              {...{
+                a: answer,
+                open,
+                select,
+                client,
+                clientRow,
+                site,
+                choose,
+                search,
+                go,
+              }}
+            />
+          </>
+        );
+      case "Search results":
+        return (
+          <>
+            <h3>“{answer?.query || q}”</h3>
+            {answer && (
+              <Answer
+                {...{
+                  a: answer,
+                  open,
+                  select,
+                  client,
+                  clientRow,
+                  site,
+                  choose,
+                  search,
+                  go,
+                }}
+              />
+            )}
+            <p>
+              {matches.length} photos · Only linked sites are highlighted.
+              Visual similarity is an estimate.
+            </p>
+            {clients
+              .filter(
+                (c) =>
+                  q.trim() &&
+                  c.name.toLowerCase().includes(q.trim().toLowerCase()),
+              )
+              .map(clientRow)}
+            {answer?.morePhotos?.length > 0 && (
+              <button
+                className="outline"
+                onClick={() => {
+                  hits([...results, ...answer.morePhotos]);
+                  setAnswer({
+                    ...answer,
+                    morePhotos: [],
+                    text: "Showing every photo within your filters, ordered by visual similarity and landmark notes. Lower results may be unrelated.",
+                  });
+                }}
+              >
+                Show {answer.morePhotos.length} lower-ranked photos
+              </button>
+            )}
+            {matches.map((m) => {
+              let s = site(m.site) || {
+                  id: m.site,
+                  name: "Reference photo",
+                  client: "",
+                  status: "Unverified",
+                },
+                c = client(m.client || s.client || m.referenceClients?.[0]);
+              return (
+                <section key={m.id}>
+                  <button
+                    className="result"
+                    onClick={() => open("Photograph", m)}
+                  >
+                    <img
+                      src={media(m)}
+                      title={m.landmark}
+                      alt={m.landmark || m.address}
+                      loading="lazy"
+                    />
+                    <div>
+                      <strong>
+                        {c?.name || "Unassigned"} · {s.id}
+                      </strong>
+                      {site(m.site) ? (
+                        badge(s)
+                      ) : (
+                        <small>Listing reference · approximate location</small>
+                      )}
+                      <small>
+                        {m.score == null
+                          ? "Record match"
+                          : (m.score < 0.26 ? "Uncertain" : "Possible match") +
+                            " · " +
+                            m.score.toFixed(3)}
+                      </small>
+                    </div>
+                  </button>
+                  <p>
+                    {m.landmark && (
+                      <>
+                        <b>{m.landmark}</b>
+                        <br />
+                      </>
+                    )}
+                    {m.address} · {s.name}
+                    <br />
+                    {c?.phone} {c?.email}
+                    <br />
+                    {c?.notes} {m.notes}
+                  </p>
+                  {m.ref && (
+                    <button
+                      onClick={() => {
+                        close();
+                        go("Map");
+                        fly({ ...m });
+                      }}
+                    >
+                      <MapPin />
+                      Show approximate location
+                    </button>
+                  )}
+                  {site(m.site) && (
+                    <button onClick={() => select(s)}>
+                      Locate site <ArrowRight />
+                    </button>
+                  )}
+                </section>
+              );
+            })}
+          </>
+        );
+      case "Profile":
+        return (
+          <>
+            <h2>Avni Kumar</h2>
+            <p>{user} · Demo workspace</p>
+            <p>
+              BDA auction outlines · December 2026. Client links and statuses
+              are for demonstration. Plot photos are separate listing
+              references.
+            </p>
+            <AssistantSettings d={d} data={data} note={note} />
+            <button
+              className="outline"
+              onClick={() => {
+                resetOptions();
+                localStorage.removeItem("flow");
+                location.reload();
+              }}
+            >
+              <LogOut />
+              Log out
+            </button>
+          </>
+        );
+      case "Calendar connection":
+        return (
+          <>
+            <p>
+              When connected, questions check your primary Google Calendar
+              within one year of today in both directions. Titles, dates and
+              matched client IDs are processed locally. New and edited meetings
+              and notes sync to Google. External Google events stay read-only
+              here.
+            </p>
+            {d.google ? (
+              <button
+                className="primary"
+                onClick={async () => {
+                  try {
+                    await connect(d.google);
+                    link(true);
+                    close();
+                  } catch (e) {
+                    note(e.message);
+                  }
+                }}
+              >
+                Connect Google Calendar
+              </button>
+            ) : (
+              <p>Demo mode · Set GOOGLE_CLIENT_ID in .env to enable OAuth.</p>
+            )}
+          </>
+        );
+      default:
+        return editor();
+    }
+  }
+  return (
+    <>
+      <header>
+        {logo}
+        <AskBar
+          {...{
+            q,
+            type,
+            results,
+            voice,
+            search,
+            clients,
+            modal,
+            pending,
+            listener,
+          }}
+          clear={() => {
+            searchSequence.current++;
+            busy("");
+            type("");
+            remember({});
+            setAnswer(null);
+            hits(null);
+          }}
+        />
+        <button
+          className="primary"
+          title="Add photograph"
+          disabled={jobs?.pending > 0}
+          onClick={() => open("Add photograph")}
+        >
+          <Camera />
+          <span>Add photograph</span>
+        </button>
+        <button
+          className="upload"
+          disabled={jobs?.pending > 0}
+          title="Upload folder"
+          onClick={() => open("Upload folder")}
+        >
+          <FolderUp />
+          <span>Upload folder</span>
+        </button>
+        <button className="me" title="Profile" onClick={() => open("Profile")}>
+          AK
+        </button>
+      </header>
+      <main className="layout">
+        <aside className={"left " + (tab === "Clients" ? "visible" : "")}>
+          <div className="row">
+            <h2>
+              <Users />
+              Clients <sup>{clients.length}</sup>
+            </h2>
+            <button
+              className="add"
+              title="Add client"
+              onClick={() => open("Add client", { id: crypto.randomUUID() })}
+            >
+              <Plus />
+            </button>
+          </div>
+          <div className="filter">
+            <Search />
+            <input
+              placeholder="Search clients"
+              value={filter}
+              onChange={(e) => find(e.target.value)}
+            />
+          </div>
+          <div
+            className="segments"
+            aria-label="Filter clients by status"
+            role="group"
+          >
+            {["All", "Confirmed", "In progress", "Inactive"].map((label, i) => (
+              <button
+                key={label}
+                aria-label={label + " clients"}
+                aria-pressed={bucket === label}
+                title={label + " clients"}
+                onClick={() => setBucket(label)}
+              >
+                {i !== 0 && <i />}
+                {i === 0
+                  ? "All"
+                  : clients.filter((c) => groupFor(c) === label).length}
+              </button>
+            ))}
+          </div>
+          <div className="caption">
+            {bucket === "All" ? "Recent interactions" : bucket + " clients"}
+          </div>
+          <div className="people" key={bucket}>
+            {clientList.map(clientRow)}
+          </div>
+          {!clientList.length && <p>No matching clients</p>}
+        </aside>
+        <div className="center">
+          <SiteMap
+            highlighted={preview || matches?.map((m) => m.id).join(",") || ""}
+            clients={clients}
+            openPhoto={(photo) => open("Photograph", photo)}
+            {...{
+              sites,
+              select,
+              photos,
+              focus,
+              hits: matches?.some((m) => site(m.site))
+                ? matches.filter((m) => site(m.site)).map((m) => m.site)
+                : answer?.sites?.length
+                  ? answer.sites
+                  : null,
+            }}
+          />
+          <PhotoDock
+            previewPhoto={previewPhoto}
+            items={matches || photos}
+            filtered={!!results}
+            open={open}
+          />{" "}
+        </div>
+        <aside className={"right " + (tab === "Calendar" ? "visible" : "")}>
+          <div className="row">
+            <h2>
+              <CalendarDays />
+              Calendar
+            </h2>
+            <button
+              className="add"
+              title="Schedule meeting"
+              onClick={() => meeting()}
+            >
+              <Plus />
+            </button>
+          </div>
+          <div className="row month">
+            <b>{fmt(dayObj, { month: "long", year: "numeric" })}</b>
+            {[-1, 1].map((v) => (
+              <button
+                key={v}
+                title={v < 0 ? "Previous month" : "Next month"}
+                onClick={() => choose(date(new Date(year, month + v, 1)))}
+              >
+                {v < 0 ? <ChevronLeft /> : <ChevronRight />}
+              </button>
+            ))}
+          </div>
+          <div key={year + "-" + month} className="days">
+            {"SMTWTFS".split("").map((k, i) => (
+              <small key={i}>{k}</small>
+            ))}
+            {Array.from(
+              {
+                length:
+                  Math.ceil(
+                    (new Date(year, month, 1).getDay() +
+                      new Date(year, month + 1, 0).getDate()) /
+                      7,
+                  ) * 7,
+              },
+              (_, i) => {
+                let dt = new Date(
+                    year,
+                    month,
+                    i + 1 - new Date(year, month, 1).getDay(),
+                  ),
+                  k = date(dt);
+                return (
+                  <button
+                    key={k}
+                    onClick={() => choose(k)}
+                    className={
+                      (k === day
+                        ? "chosen"
+                        : dt.getMonth() !== month
+                          ? "muted"
+                          : k === date()
+                            ? "today"
+                            : "") +
+                      (history.some((e) => e.time.startsWith(k)) ? " dot" : "")
+                    }
+                  >
+                    {dt.getDate()}
+                  </button>
+                );
+              },
+            )}
+          </div>
+          <button className="cloud" onClick={() => open("Calendar connection")}>
+            <Cloud />
+            {linked ? "Google connected" : "Connect Google Calendar"}
+            <ChevronRight />
+          </button>
+          <div className="row">
+            <h3>
+              {day === date() ? "Today" : fmt(dayObj)}{" "}
+              <sup>{events.length}</sup>
+            </h3>
+            <button onClick={() => choose(date())}>
+              {day === date()
+                ? fmt(dayObj, {
+                    weekday: "short",
+                    day: "numeric",
+                    month: "short",
+                  })
+                : "Today"}
+            </button>
+          </div>
+          <div key={day} className="agendaDay">
+            {events.map(event)}
+            {!events.length && <p>No meetings scheduled</p>}
+          </div>
+          <h3>Upcoming</h3>
+          {history
+            .filter((e) => !past(e) && e.time.slice(0, 10) > day)
+            .slice(0, 6)
+            .map(event)}
+        </aside>
+      </main>
+      <nav>
+        {[
+          ["Clients", Users],
+          ["Map", MapIcon],
+          ["Calendar", CalendarDays],
+        ].map(([k, I]: any) => (
+          <button
+            key={k}
+            className={tab === k ? "active" : ""}
+            onClick={() => go(k)}
+          >
+            <I />
+            {k}
+          </button>
+        ))}
+      </nav>
+      {jobs && (
+        <div className="job">
+          <div className="row">
+            <b>
+              Indexing · {Math.round(100 * (1 - jobs.pending / jobs.total))}%
+            </b>
+            {!jobs.pending && (
+              <button onClick={() => progress(null)}>
+                <X />
+              </button>
+            )}
+          </div>
+          <progress value={jobs.total - jobs.pending} max={jobs.total} />
+          <small>
+            {jobs.total} total · {jobs.indexed} indexed · {jobs.pending} pending
+            · {jobs.failed} failed · {jobs.duplicates} duplicates
+          </small>
+        </div>
+      )}
+      {modal && (
+        <div
+          className={closing ? "shade leaving" : "shade"}
+          onAnimationEnd={(e) => {
+            if (
+              closing &&
+              e.animationName === "ffOut" &&
+              e.target === e.currentTarget
+            )
+              finishClose();
+          }}
+          onMouseDown={(e) => e.target === e.currentTarget && close()}
+        >
+          <article key={modal} role="dialog" aria-label={modal}>
+            <div className="row title">
+              <h2>{modal}</h2>
+              <button title="Close" onClick={close}>
+                <X />
+              </button>
+            </div>
+            {body()}
+          </article>
+        </div>
+      )}
+      {listener && (
+        <div className="listener" role="status">
+          <strong>Listening</strong>
+          <Waveform mic />
+          <button type="button" onClick={voice}>
+            Stop
+          </button>
+        </div>
+      )}
+      {(pending || msg) && (
+        <button className="toast" onClick={() => note("")}>
+          {pending || msg} <X />
+        </button>
+      )}
+    </>
+  );
+}
+createRoot(document.getElementById("root")).render(<App />);

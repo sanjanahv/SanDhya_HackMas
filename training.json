@@ -1,0 +1,53 @@
+{
+  "frames": 701,
+  "groups": [
+    "0001",
+    "0006",
+    "0016",
+    "Seq0"
+  ],
+  "out_of_group": {
+    "building": {
+      "positive": 545,
+      "auc": 0.885
+    },
+    "car": {
+      "positive": 332,
+      "auc": 0.738
+    },
+    "fence": {
+      "positive": 237,
+      "auc": 0.458
+    },
+    "pedestrian": {
+      "positive": 429,
+      "auc": 0.707
+    },
+    "pole": {
+      "positive": 623,
+      "auc": 0.717
+    },
+    "tree": {
+      "positive": 331,
+      "auc": 0.79
+    },
+    "wall": {
+      "positive": 146,
+      "auc": 0.557
+    },
+    "sign": {
+      "positive": 68,
+      "auc": 0.577
+    },
+    "bicycle": {
+      "positive": 222,
+      "auc": 0.766
+    }
+  },
+  "enabled": [
+    "building",
+    "car",
+    "tree",
+    "bicycle"
+  ]
+}

@@ -1,0 +1,17 @@
+@echo off
+cd /d "%~dp0"
+if not exist tmp mkdir tmp
+set "TEMP=%CD%\tmp"
+set "TMP=%TEMP%"
+set "PIP_CACHE_DIR=%TEMP%\pip"
+set "npm_config_cache=%TEMP%\npm"
+set "HF_HOME=%TEMP%\hf"
+set "GRADLE_USER_HOME=%CD%\tmp\gradle"
+set "ANDROID_USER_HOME=%CD%\tmp\android"
+set "CAPACITOR_DISABLE_TELEMETRY=1"
+set "APPDATA=%CD%\tmp\appdata"
+set "LOCALAPPDATA=%CD%\tmp\local"
+set "FLOW_DATA=%CD%\storage"
+set "PATH=%CD%\.venv\Scripts;%CD%\node_modules\.bin;%PATH%"
+if not exist "%APPDATA%" mkdir "%APPDATA%"
+if not exist "%LOCALAPPDATA%" mkdir "%LOCALAPPDATA%"

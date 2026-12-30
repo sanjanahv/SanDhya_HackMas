@@ -1,0 +1,17 @@
+.env
+.env.local
+.venv/
+__pycache__/
+tmp/
+storage/
+node_modules/
+dist/
+
+# Local review archives, model weights, and private development photos
+/FlowFiles-Review/
+/models/**/*.onnx
+/test-data/
+/Geotagged/
+.env.*
+!.env.example
+*.pyc

@@ -1,0 +1,114 @@
+import sqlite3,json,hashlib,datetime as dt,io,os,threading
+from pathlib import Path
+from PIL import Image,ImageOps,ImageDraw,ImageFont
+import vision
+root=Path(os.getenv('FLOW_DATA','storage'))
+root.mkdir(exist_ok=True)
+db=sqlite3.connect(root/'flow.db',check_same_thread=False)
+lock=threading.RLock()
+def seed():
+ names=['Aditi Rao','Karthik Iyer','Meera Nair','Rohan Patel','Sneha Kumar','Arjun Shetty','Priya Reddy','Vikram Shah']
+ notes=['Prefers an east-facing corner plot.','Check road access before the next visit.','Send a copy of the site plan.','Interested in a quiet residential street.','Confirm boundary dimensions.','Review the handover checklist.','Needs space for two cars.','Requested a weekend walkthrough.']
+ clients=[dict(id=str(i),name=n,phone='+91 00000 0100'+str(i),email=n.split()[0].lower()+'@example.com',notes=notes[i]) for i,n in enumerate(names)]
+ sites=json.loads(Path('parcels.json').read_text())
+ for i in range(8):sites[i].update(status='Sold' if i in [1,3,5] else 'Reserved',client=str(i))
+ meetings=[]
+ for i,days in enumerate([-1,-2,-3,-4,-6,-7,-8,-11,0,0,0,1,2,4,7,9,12,16]):
+  d=dt.date.today()+dt.timedelta(days=days)
+  meetings.append(dict(id=str(i),client=str(i%8),site=sites[i%8]['id'],title=['Site visit','Document review','Follow-up call'][i%3],time=str(d)+'T'+['10:30','13:00','16:30'][i%3],notes=notes[i%8] if i<8 else ''))
+ return dict(clients=clients,sites=sites,meetings=meetings)
+db.execute('create table if not exists state(id integer primary key,content text)')
+db.execute('create table if not exists photos(id text primary key,meta text,vec text)')
+db.execute('insert or ignore into state values(1,?)',(json.dumps(seed()),))
+db.commit()
+import ledger
+ledger.install(db)
+def state():
+ with lock:return json.loads(db.execute('select content from state').fetchone()[0])
+def save(s):
+ with lock,db:db.execute('update state set content=?',(json.dumps(s),))
+def rows():
+ with lock:return [(json.loads(m),json.loads(v)) for m,v in db.execute('select meta,vec from photos order by rowid desc')]
+def migrate():
+ s=state()
+ if not any(t['id'].startswith('NB-') for t in s['sites']):return
+ fresh=seed()['sites']
+ remap={}
+ for old,new in zip(s['sites'],fresh):
+  remap[old['id']]=new['id']
+  new.update(status=old['status'],client=old['client'])
+ for e in s['meetings']:e['site']=remap.get(e['site'],e['site'])
+ s['sites']=fresh
+ save(s)
+migrate()
+from relationships import migrate_links,ensure_link,demo_photos
+with lock,db:
+ current=state()
+ if migrate_links(current):
+  demo_photos(db,current)
+  db.execute('update state set content=?',(json.dumps(current),))
+def inside(p,x,y):
+ c=False
+ for (a,b),(d,e) in zip(p,p[1:]+p[:1]):
+  if (b>y)!=(e>y) and x<(d-a)*(y-b)/(e-b)+a:c=not c
+ return c
+def inspect(raw):
+ im=Image.open(io.BytesIO(raw))
+ if im.width*im.height>50000000:raise ValueError('Image exceeds 50 megapixels')
+ ex=im.getexif()
+ gps=ex.get_ifd(34853)
+ def coord(i):return sum(float(v)/60**j for j,v in enumerate(gps[i]))*(-1 if gps[i-1] in ('S','W') else 1)
+ try:x,y=coord(2),coord(4)
+ except Exception:x=y=None
+ stamp=ex.get_ifd(34665).get(36867) or ex.get(306)
+ return dict(id=hashlib.sha256(raw).hexdigest(),lat=x,lon=y,date=stamp,accuracy=gps.get(31) and float(gps[31]))
+def stamp(im,m):
+ if m.get('ref'):
+  from listing_footer import compose
+  return compose(im,m)
+
+ w,h=im.size
+ bar=ImageDraw.Draw(im,'RGBA')
+ bar.rectangle((0,h-w*.115,w,h),fill=(9,24,34,223))
+ def font(size):
+  for f in ('C:/Windows/Fonts/segoeuib.ttf','DejaVuSans.ttf'):
+   try:return ImageFont.truetype(f,int(size*w))
+   except OSError:pass
+  return ImageFont.load_default()
+ bar.text((w*.025,h-w*.099),m['address'][:43],font=font(.024),fill='white')
+ bar.text((w*.835,h-w*.098),'FlowFiles',font=font(.028),fill='#64edd0')
+ coords="No GPS" if m.get("lat") is None else f"{m['lat']:.6f}, {m['lon']:.6f}"
+ bar.text((w*.025,h-w*.053),coords+"   |   "+(m.get('date') or 'Capture time unknown')+'   |   '+m['origin'],font=font(.018),fill='white')
+ return im
+def process(raw,m):
+ id=m['id']
+ with lock:
+  if db.execute('select 1 from photos where id=?',(id,)).fetchone():return False
+ im=ImageOps.exif_transpose(Image.open(io.BytesIO(raw))).convert('RGB')
+ im.thumbnail((2000,2000))
+ vec,m['objects']=vision.index(im)
+ m['regions']=vision.regions(im)
+ (root/id).write_bytes(raw)
+ stamp(im.copy(),m).save(root/(id+'.jpg'),quality=92)
+ im.thumbnail((550,420))
+ im.save(root/(id+'-sm.jpg'),quality=86)
+ with lock,db:
+  s=state()
+  site=next((t for t in s['sites'] if t['id']==m['site']),None)
+  if site and m.get('client') and not site['client'] and site['status']!='Sold':
+   site.update(client=m['client'],status='Reserved')
+  if site:ensure_link(site,m.get('client'))
+  db.execute('insert into photos values(?,?,?)',(id,json.dumps(m),json.dumps(vec)))
+  db.execute('update state set content=?',(json.dumps(s),))
+ return True
+if __name__=='__main__':
+ dest=Path('Geotagged');dest.mkdir(exist_ok=True)
+ for r in json.load(open('manifest.json')):
+  raw=(Path('test-data')/r['file']).read_bytes()
+  m=inspect(raw)
+  m.update(r)
+  process(raw,m)
+  if not (dest/r['file']).exists():(dest/r['file']).write_bytes((root/(m['id']+'.jpg')).read_bytes())
+  print(m['file'],flush=True)
+
+ with db:demo_photos(db,state())
