@@ -57,7 +57,7 @@ const logo = (
       <Layers3 size={25} />
     </em>
     <div>
-      FlowFiles<small>REAL ESTATE</small>
+      REAL ESTATE<small>PROPERTY WORKSPACE</small>
     </div>
   </div>
 );
@@ -76,6 +76,7 @@ const badge = (s) =>
   ) : null;
 import {Inspector,Compare,WorkspaceControls} from './WorkspaceControls';
 import './premium.css';
+import './architecture.css';
 const Dashboard=React.lazy(()=>import('./Dashboard'));
 function App() {
   const [rail,setRail]=useState(false);
@@ -112,7 +113,7 @@ function App() {
   const thread = React.useRef(crypto.randomUUID().replaceAll("-", ""));
   const searchAbort=React.useRef<AbortController>(null);
   const v=useVoiceSession({
-    enabled:!!d && (user || d.deploymentMode==="production") && (!modal || ["FlowFiles answer","Search results"].includes(modal)),
+    enabled:!!d && (user || d.deploymentMode==="production") && (!modal || ["Workspace answer","Search results"].includes(modal)),
     ask:text=>search({preventDefault(){}},text,true),
     cancel:()=>{searchAbort.current?.abort();searchSequence.current++;busy("")},
     type:value=>{finishClose();type(value);requestAnimationFrame(()=>document.getElementById("query")?.focus())},
@@ -137,7 +138,7 @@ function App() {
   useEffect(() => {
     if (!turns.length) return;
     const expiry = window.setTimeout(() => {
-      if (["FlowFiles answer", "Search results"].includes(modalRef.current)) finishClose();
+      if (["Workspace answer", "Search results"].includes(modalRef.current)) finishClose();
       clearConversation();
     }, 900000);
     return () => window.clearTimeout(expiry);
@@ -146,7 +147,7 @@ function App() {
   const dismissal = React.useRef<number>(undefined);
   const [closing, setClosing] = useState(false);
   function open(m, r: any = {}) {
-    if(!["FlowFiles answer","Search results"].includes(m))v.close();
+    if(!["Workspace answer","Search results"].includes(m))v.close();
     setInspect(false);
     window.clearTimeout(dismissal.current);
     setClosing(false);
@@ -212,7 +213,7 @@ function App() {
   if (!d)
     return (
       <div className="loading skeleton" role="status">
-        {msg || "Opening FlowFiles…"}
+        {msg || "Opening workspace…"}
         {msg && <button onClick={refresh}>Retry</button>}
       </div>
     );
@@ -238,68 +239,39 @@ function App() {
   };
   if (!user && d.deploymentMode !== 'production')
     return (
-      <main className="login">
-        <div
-          className="hero"
-          style={{
-            backgroundImage: photos.length
-              ? "linear-gradient(0deg,#061c25d9,transparent 77%),url(" +
-                media(photos[Math.min(4, photos.length - 1)], "") +
-                ")"
-              : "",
-          }}
-        >
-          {logo}
-          <div>
-            <h1>West Bengaluru</h1>
-            <small>Land and property workspace</small>
+      <main className="login architecture-entry">
+        <div className="architecture-hero">
+          <div className="architecture-hero-top">{logo}<span>WEST BENGALURU / FIELD WORKSPACE</span></div>
+          <div className="architecture-scene" aria-hidden="true">
+            {Array.from({length: 5}, (_, index) => (
+              <div className={'architecture-slab architecture-slab-' + index + (photos[index] ? '' : ' architecture-slab-empty')} key={index} style={photos[index] ? {backgroundImage:`url(${media(photos[index], '')})`} : undefined} />
+            ))}
           </div>
+          <div className="architecture-hero-copy">
+            <span className="architecture-kicker">LAND / PEOPLE / PLACES</span>
+            <h1><span>Every plot</span><span>has a story.</span><span>Keep it in view.</span></h1>
+            <p>Explore property records, visual evidence and visits in one workspace.</p>
+          </div>
+          <div className="architecture-hero-footer"><span>01 / PROPERTY WORKSPACE</span><span>REAL ESTATE INTELLIGENCE</span></div>
         </div>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            let v = new FormData(e.currentTarget);
-            if (
-              v.get("email") === "demo@flowfiles.local" &&
-              v.get("password") === "demo"
-            )
-              loginAs(v.get("email"));
-            else note("Use the demo credentials below.");
-          }}
-        >
-          {logo}
-          <h1>Welcome back</h1>
-          <p>Sign in to your real estate workspace.</p>
-          <label>
-            Email address
-            <input
-              name="email"
-              type="email"
-              required
-              placeholder="demo@flowfiles.local"
-            />
-          </label>
-          <label>
-            Password
-            <input
-              name="password"
-              type="password"
-              required
-              placeholder="Enter password"
-            />
-          </label>
-          <button className="primary">
-            Sign in <ArrowRight />
-          </button>
+        <section className="architecture-access">
+          <div className="architecture-access-head"><span className="architecture-kicker">THE WORKSPACE</span><span>02 / ACCESS</span></div>
+          <h2>See the full picture.</h2>
+          <p>Bring property records, people and places together in one clear view.</p>
           <button
             type="button"
-            className="outline"
+            className="primary architecture-demo-button"
             onClick={() => loginAs("demo@flowfiles.local")}
           >
-            Explore demo account
+            Explore demo account <ArrowRight />
           </button>
-          <small>{msg || "Local demo workspace · fictional records · no account authentication"}</small>
-        </form>
+          <div className="architecture-feature-list">
+            <div><MapPin /><span><strong>Explore the map</strong><small>See parcels, locations and visual evidence.</small></span><b>01</b></div>
+            <div><Users /><span><strong>Follow every relationship</strong><small>Keep client activity and visits in context.</small></span><b>02</b></div>
+            <div><Search /><span><strong>Find the answer</strong><small>Search the workspace in plain language.</small></span><b>03</b></div>
+          </div>
+          <small className="architecture-demo-note">Local demo / fictional records</small>
+        </section>
       </main>
     );
   function meeting(c = "", s = "") {
@@ -375,7 +347,7 @@ function App() {
       hits(null);
       return;
     }
-    if (modal === "FlowFiles answer" || modal === "Search results")
+    if (modal === "Workspace answer" || modal === "Search results")
       finishClose();
     v.begin(fromVoice);
     searchAbort.current?.abort();
@@ -460,7 +432,7 @@ function App() {
       v.result(a);
       hits(a.kind === "visual" ? a.photos : null);
       go(rail && a.kind!=="visual" ? "Calendar" : "Map");
-      if (!rail || a.kind==="visual") open(a.kind === "visual" ? "Search results" : "FlowFiles answer");
+      if (!rail || a.kind==="visual") open(a.kind === "visual" ? "Search results" : "Workspace answer");
     } catch (e) {
       if (seq === searchSequence.current) { v.stop("Idle"); if(fromVoice)v.error("Could not retrieve records. Please retry."); else note(e.message); }
     } finally {
@@ -860,7 +832,7 @@ function App() {
           <label>Location<input {...bind("location")}/></label>
           <label>Agreed next steps<textarea {...bind("nextSteps")}/></label>
           <label>Follow-up date<input type="date" {...bind("followUp")}/></label>
-          <label>Google pop-up reminder (minutes before, optional). Google handles delivery while FlowFiles is closed after a successful sync.<input type="number" min="0" max="40320" {...bind("providerMinutes")}/></label>
+          <label>Google pop-up reminder (minutes before, optional). Google handles delivery while the workspace is closed after a successful sync.<input type="number" min="0" max="40320" {...bind("providerMinutes")}/></label>
         </>}
         {kind !== "sites" && (
           <label>
@@ -1106,7 +1078,7 @@ function App() {
             )}
           </>
         );
-      case "FlowFiles answer":
+      case "Workspace answer":
         return (
           <>
             <div className="asked">{answer.query}</div>
@@ -1289,6 +1261,11 @@ function App() {
     <>
       <header>
         {logo}
+        <div className="shell-nav" role="group" aria-label="Workspace sections">
+          <button className={tab === "Clients" ? "active" : ""} aria-pressed={tab === "Clients"} onClick={() => {setRail(false);go(tab === "Clients" ? "Map" : "Clients")}}><Users /> <span>Clients</span></button>
+          <button className={tab === "Map" ? "active" : ""} aria-pressed={tab === "Map"} onClick={() => {setRail(false);go("Map")}}><MapIcon /> <span>Map</span></button>
+          <button className={tab === "Calendar" ? "active" : ""} aria-pressed={tab === "Calendar"} onClick={() => {setRail(false);go(tab === "Calendar" ? "Map" : "Calendar")}}><CalendarDays /> <span>Calendar</span></button>
+        </div>
         <AskBar
           {...{
             q,
@@ -1306,6 +1283,7 @@ function App() {
             clearConversation();
           }}
         />
+        <WorkspaceControls open={open} active={rail} toggle={()=>{v.close();setRail(!rail);go(rail?'Calendar':'Assistant')}}/>
         <button
           className="primary"
           title="Add photograph"
@@ -1380,7 +1358,6 @@ function App() {
           {!clientList.length && <p>No matching clients</p>}
         </aside>
         <div className="center">
-          <WorkspaceControls open={open} toggle={()=>{v.close();setRail(!rail);go(rail?'Map':'Calendar')}}/>
           <SiteMap
             geo={{request:geoRequest, show:showGeo, context:geoContext, refresh}}
             highlighted={preview || matches?.map((m) => m.id).join(",") || ""}
@@ -1405,12 +1382,20 @@ function App() {
             open={open}
           />{" "}
         </div>
-        <aside className={"right " + (tab === "Calendar" ? "visible" : "")}>
-          {rail?<section className="assistantPanel" style={{position:"relative"}} aria-busy={!!pending}>
-            <button onClick={()=>{v.close();setRail(false)}}>Return to calendar</button>
-            <h2>Assistant</h2>
-            <form onSubmit={e=>search(e)}><input aria-label="Ask about your records" value={q} onChange={e=>{v.close();type(e.target.value)}}/><button disabled={!!pending}>Ask</button><button type="button" onClick={v.listen} aria-label="Microphone"><Mic/></button></form>
-            <p role="status">{pending||(!answer?'Ask about properties, clients or appointments.':'')}</p>
+        <aside className={"right " + (tab === "Calendar" || tab === "Assistant" ? "visible" : "")}>
+          {rail?<section className="assistantPanel" aria-busy={!!pending}>
+            <div className="assistantIntro">
+              <button className="assistantBack" onClick={()=>{v.close();setRail(false);go('Calendar')}}><ChevronLeft/> Calendar</button>
+              <span className="architecture-kicker">YOUR WORKSPACE ASSISTANT</span>
+              <h2>Ask. Find. Move forward.</h2>
+              <p>Search properties, clients and appointments in plain language.</p>
+            </div>
+            <form className="assistantComposer" onSubmit={e=>search(e)}>
+              <label htmlFor="assistant-question">YOUR QUESTION</label>
+              <input id="assistant-question" aria-label="Ask about your records" placeholder="Which sites are available?" value={q} onChange={e=>{v.close();type(e.target.value)}}/>
+              <div className="assistantActions"><button className="primary" disabled={!!pending}>Ask assistant <ArrowRight/></button><button type="button" onClick={v.listen} aria-label="Microphone"><Mic/></button></div>
+            </form>
+            {pending && <p role="status" className="assistantPending">{pending}</p>}
             {answer && !modal && <Answer v={v} data={d} {...{a:answer,open,select,client,clientRow,site,choose,search,go}}>{conversation()}</Answer>}
           </section>:null}
           <div style={{display:rail?"none":"contents"}}>

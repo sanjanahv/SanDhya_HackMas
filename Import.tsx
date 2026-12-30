@@ -52,7 +52,7 @@ function Preview({ file, m, automatic, device, locality }) {
         : m.pin ? "Manual location" : point ? "Photo location" : "Location unverified";
       ctx.fillText(m.address.trim() || (automatic && locality) || source, 22, c.height - 65, 700);
       ctx.fillStyle = "#64edd0";
-      ctx.fillText("FlowFiles", 750, c.height - 65);
+      ctx.fillText("Real Estate", 750, c.height - 65);
       ctx.font = "16px sans-serif";
       ctx.fillStyle = "#fff";
       ctx.fillText(

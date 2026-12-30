@@ -1,0 +1,270 @@
+/* FlowFiles design adaptation of the 8B architecture website template.
+   Template copyright (c) 2026 8B, licensed under MIT; see TEMPLATE-LICENSE.md. */
+@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=DM+Sans:wght@400;500;600;700&display=swap');
+
+:root {
+  --arch-ink: #1a2430;
+  --arch-sky: #d9e4f0;
+  --arch-sky-high: #a9c1dd;
+  --arch-cream: #f3eeed;
+  --arch-plaster: #e6dad8;
+  --arch-brick: #b9471f;
+  --arch-sand: #e7a36a;
+  --arch-green: #3f6964;
+  --arch-slate: #475463;
+  --arch-head: 'Barlow Condensed', 'Arial Narrow', Impact, sans-serif;
+  --arch-body: 'DM Sans', 'Segoe UI', Arial, sans-serif;
+}
+
+body { font-family: var(--arch-body); color: var(--arch-ink); background: var(--arch-sky); }
+h1, h2, h3, h4, .logo, .caption { font-family: var(--arch-head); }
+h2, h3 { letter-spacing: .005em; }
+h2 { font-size: 26px; }
+h3 { font-size: 22px; }
+button, input, select, textarea { border-radius: 0; }
+button { transition: background-color .18s, color .18s, border-color .18s, transform .18s; }
+button:hover { background: var(--arch-plaster); }
+:focus-visible { outline: 3px solid var(--arch-brick); outline-offset: 2px; }
+a, .active, .row > button:not(.primary, .danger) { color: var(--arch-brick); }
+p, small, time { color: var(--arch-slate); }
+
+/* The app shell follows the template's flat civic blocks and strong rules. */
+header { background: var(--arch-sky); color: var(--arch-ink); border-bottom: 2px solid var(--arch-ink); }
+header .logo { width: calc(21vw - 40px); }
+.logo { font-family: var(--arch-head); font-size: 29px; letter-spacing: .01em; text-transform: uppercase; }
+.logo small { color: var(--arch-slate); font-family: var(--arch-body); letter-spacing: .14em; }
+.logo em { background: none; color: var(--arch-ink); width: 34px; height: 34px; border-radius: 0; border-left: 5px solid var(--arch-ink); border-right: 5px solid var(--arch-green); }
+.logo em svg { width: 19px; height: 19px; color: var(--arch-brick); }
+.search { border: 2px solid var(--arch-ink); border-radius: 0; box-shadow: 5px 5px 0 var(--arch-sand); }
+.search button:last-child { color: var(--arch-ink); background: var(--arch-cream); }
+.search input, .filter input { color: var(--arch-ink); }
+.primary, .upload, .outline, .pick { border-radius: 0; min-height: 44px; }
+.primary, header .primary { background: var(--arch-ink); color: white; border: 2px solid var(--arch-ink); }
+.primary:hover, header .primary:hover { background: var(--arch-brick); border-color: var(--arch-brick); color: white; }
+.upload, .outline, .pick { background: transparent; color: var(--arch-ink); border: 2px solid var(--arch-ink); }
+.upload:hover, .outline:hover, .pick:hover { background: var(--arch-cream); color: var(--arch-ink); }
+.me { background: var(--arch-cream); border: 2px solid var(--arch-ink); color: var(--arch-ink); border-radius: 0; }
+.layout { background: var(--arch-ink); gap: 2px; }
+aside { background: var(--arch-cream); }
+aside.right { background: var(--arch-sky); }
+aside > .row:first-child { padding-bottom: 12px; border-bottom: 2px solid var(--arch-ink); }
+.caption { color: var(--arch-slate); font-size: 13px; letter-spacing: .1em; }
+.filter, input, select, textarea { border: 1px solid var(--arch-slate); border-bottom: 2px solid var(--arch-ink); background: white; }
+.filter { background: var(--arch-cream); }
+.add { background: var(--arch-sand); border: 1px solid var(--arch-ink); }
+.client { border-bottom: 1px solid var(--arch-ink); }
+.client:hover { background: var(--arch-plaster); }
+.avatar, .c1, .c2, .c3, .c4 { background: var(--arch-plaster); color: var(--arch-ink); border-radius: 0; }
+.badge, .Sold, .Reserved { background: transparent; color: var(--arch-ink); border-radius: 0; border: 1px solid var(--arch-slate); font-family: var(--arch-body); font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.badge i, .legend i { border-radius: 0; width: 13px; height: 5px; }
+.days button { border-radius: 0; }
+.chosen, .chosen:hover { background: var(--arch-ink); color: white; }
+.today { background: var(--arch-plaster); color: var(--arch-ink); }
+.dot:after { background: var(--arch-brick); border-radius: 0; width: 10px; height: 3px; }
+.cloud { border: 1px solid var(--arch-ink); }
+.event, .event:nth-child(even), .event.past { background: var(--arch-cream); border: 1px solid var(--arch-ink); border-left: 5px solid var(--arch-green); border-radius: 0; }
+.event:nth-child(even) { background: var(--arch-plaster); border-left-color: var(--arch-brick); }
+.event.past { background: #e9e9e7; border-left-color: var(--arch-slate); }
+.event small { color: var(--arch-green); }
+.center, .map { background: var(--arch-sky-high); }
+.mapTop button, .location, .legend, .controls button, .strip, .workTools { border-radius: 0; border: 2px solid var(--arch-ink); box-shadow: 5px 5px 0 #1a243025; background: var(--arch-cream); }
+.mapTop button:hover, .controls button:hover { background: var(--arch-sand); }
+.location svg { color: var(--arch-brick); }
+.coords { border-radius: 0; background: var(--arch-ink); }
+.strip { background: var(--arch-cream); }
+.reel { gap: 4px; }
+.reel button { border-radius: 0; }
+.shade { background: #1a2430a8; backdrop-filter: none; }
+article, .expandedSchedule { border-radius: 0; border: 2px solid var(--arch-ink); box-shadow: 12px 12px 0 #1a243055; background: var(--arch-cream); }
+.title { background: var(--arch-cream); border-bottom: 2px solid var(--arch-ink); }
+.site { background: var(--arch-plaster); border: 1px solid var(--arch-ink); border-radius: 0; }
+section { border-bottom-color: var(--arch-ink); }
+.grid button, .grid span, .full, video, canvas, .result img, .toast, .job { border-radius: 0; }
+.toast { background: var(--arch-ink); }
+.job { background: var(--arch-cream); border: 2px solid var(--arch-ink); }
+.metrics div, .reports details, .reportRow { border-radius: 0; border-color: var(--arch-ink); background: var(--arch-cream); }
+.metrics strong { font-family: var(--arch-head); font-size: 30px; }
+
+/* The opening retains the app's local demo flow while replacing its old login UI. */
+.architecture-entry { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(480px, .85fr); background: var(--arch-cream); place-items: stretch; overflow-y: auto; backdrop-filter: none; }
+.architecture-hero { position: relative; isolation: isolate; min-height: 100dvh; display: flex; flex-direction: column; justify-content: space-between; padding: 30px clamp(24px, 4.4vw, 72px); background: linear-gradient(180deg, var(--arch-sky-high), var(--arch-sky) 68%); overflow: hidden; border-right: 2px solid var(--arch-ink); }
+.architecture-hero-top, .architecture-hero-footer, .architecture-access-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; position: relative; z-index: 3; font-size: 12px; font-weight: 700; letter-spacing: .1em; }
+.architecture-hero-top .logo { font-size: 28px; }
+.architecture-hero-top .logo small { font-size: 9px; }
+.architecture-scene { position: absolute; inset: 15% -8% 6% 9%; display: flex; align-items: flex-end; justify-content: center; gap: 1.4%; z-index: 0; transform: skewY(-3deg); pointer-events: none; }
+.architecture-slab { width: 16%; height: 62%; background-size: cover; background-position: center; background-color: var(--arch-plaster); filter: saturate(.7); border-top: 8px solid var(--arch-ink); }
+.architecture-slab-0 { height: 58%; background-position: 15% center; }
+.architecture-slab-1 { height: 77%; border-top-color: var(--arch-brick); }
+.architecture-slab-2 { height: 92%; background-position: 65% center; }
+.architecture-slab-3 { height: 68%; border-top-color: var(--arch-green); }
+.architecture-slab-4 { height: 52%; border-top-color: var(--arch-sand); }
+.architecture-slab-empty { position: relative; background: var(--arch-plaster); }
+.architecture-slab-empty:nth-child(2) { background: #c6d2cb; }
+.architecture-slab-empty:nth-child(3) { background: #e8cfb4; }
+.architecture-slab-empty:nth-child(4) { background: #bfcbc8; }
+.architecture-slab-empty:nth-child(5) { background: #e3b995; }
+.architecture-slab-empty::after { content: ''; position: absolute; inset: 14% 12% 0; background: repeating-linear-gradient(180deg, transparent 0 17%, #1a24304a 17% 19%, transparent 19% 34%), repeating-linear-gradient(90deg, transparent 0 25%, #1a24304a 25% 29%, transparent 29% 50%); opacity: .65; }
+.architecture-hero-copy { position: relative; z-index: 2; margin: auto 0; padding: clamp(24px, 3vw, 48px) 0; }
+.architecture-kicker { font-size: 12px; font-weight: 700; letter-spacing: .16em; }
+.architecture-hero-copy .architecture-kicker { display: inline-block; padding: 8px 12px; background: var(--arch-ink); color: white; }
+.architecture-hero-copy h1 { margin: 16px 0; font-family: var(--arch-head); font-weight: 700; line-height: .89; letter-spacing: -.015em; text-transform: uppercase; font-size: clamp(58px, 6.2vw, 110px); }
+.architecture-hero-copy h1 span { display: table; padding: .03em .16em .09em; background: var(--arch-cream); box-shadow: 8px 0 var(--arch-cream); }
+.architecture-hero-copy h1 span:nth-child(2) { margin-left: clamp(15px, 5vw, 80px); background: var(--arch-plaster); box-shadow: 8px 0 var(--arch-plaster); }
+.architecture-hero-copy h1 span:nth-child(3) { margin-left: clamp(35px, 9vw, 140px); background: var(--arch-sand); box-shadow: 8px 0 var(--arch-sand); }
+.architecture-hero-copy p { display: inline-block; max-width: 370px; margin: 12px 0 0; padding: 14px 18px; background: var(--arch-ink); color: white; font-size: 16px; line-height: 1.45; }
+.architecture-hero-footer { border-top: 2px solid var(--arch-ink); padding-top: 15px; }
+.architecture-access { align-self: center; justify-self: center; width: min(calc(100% - 96px), 510px); padding: 54px 0; border-bottom: 0; }
+.architecture-access-head { border-bottom: 2px solid var(--arch-ink); padding-bottom: 12px; }
+.architecture-access h2 { display: block; font-size: clamp(52px, 4.5vw, 78px); line-height: .94; margin: 54px 0 20px; text-transform: uppercase; }
+.architecture-access p { font-size: 18px; line-height: 1.55; margin-bottom: 30px; max-width: 430px; }
+.architecture-access .architecture-demo-button { width: 100%; min-height: 58px; justify-content: space-between; padding: 0 20px; font-size: 16px; }
+.architecture-feature-list { margin-top: 48px; border-top: 2px solid var(--arch-ink); }
+.architecture-feature-list > div { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 16px; align-items: start; padding: 19px 0; border-bottom: 1px solid var(--arch-ink); }
+.architecture-feature-list svg { color: var(--arch-brick); width: 24px; height: 24px; }
+.architecture-feature-list strong { display: block; font-family: var(--arch-head); font-size: 23px; line-height: 1; text-transform: uppercase; }
+.architecture-feature-list small { display: block; margin-top: 7px; font-size: 13px; }
+.architecture-feature-list b { font-size: 12px; font-family: var(--arch-body); color: var(--arch-slate); }
+.architecture-demo-note { margin-top: 18px; text-transform: uppercase; letter-spacing: .1em; font-size: 11px; }
+
+@media (max-width: 940px) {
+  .architecture-entry { grid-template-columns: 1fr; position: fixed; overflow-y: auto; }
+  .architecture-hero { min-height: 520px; border-right: 0; border-bottom: 2px solid var(--arch-ink); }
+  .architecture-access { width: min(calc(100% - 48px), 520px); padding: 45px 0 65px; }
+  .architecture-hero-copy h1 { font-size: clamp(52px, 10vw, 90px); }
+  nav { background: var(--arch-cream); border-top: 2px solid var(--arch-ink); }
+  nav button.active { background: var(--arch-sand); color: var(--arch-ink); }
+}
+@media (max-width: 600px) {
+  .architecture-hero { min-height: 480px; padding: 22px; }
+  .architecture-hero-top > span { display: none; }
+  .architecture-hero-copy h1 { font-size: clamp(45px, 12vw, 68px); }
+  .architecture-hero-copy h1 span:nth-child(2) { margin-left: 10px; }
+  .architecture-hero-copy h1 span:nth-child(3) { margin-left: 20px; }
+  .architecture-hero-copy p { font-size: 14px; max-width: 270px; }
+  .architecture-scene { inset: 13% -30% 2% 8%; }
+  .architecture-access h2 { margin-top: 30px; }
+  header .logo { min-width: 135px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .architecture-slab { animation: arch-rise .65s both; }
+  .architecture-slab:nth-child(2) { animation-delay: .08s; }
+  .architecture-slab:nth-child(3) { animation-delay: .16s; }
+  .architecture-slab:nth-child(4) { animation-delay: .24s; }
+  .architecture-slab:nth-child(5) { animation-delay: .32s; }
+  @keyframes arch-rise { from { opacity: 0; transform: translateY(55px); } to { opacity: 1; transform: none; } }
+}
+
+/* Map first workspace: tools stay one click away while the map gets room to breathe. */
+.shell-nav { display: flex; align-items: center; gap: 4px; padding: 4px; border: 1px solid var(--arch-ink); background: var(--arch-cream); }
+.shell-nav button { min-height: 38px; padding: 0 11px; gap: 6px; font-size: 13px; border-radius: 0; }
+.shell-nav button.active { background: var(--arch-ink); color: white; }
+.shell-nav button:hover:not(.active) { background: var(--arch-plaster); }
+.shell-nav svg { width: 16px; height: 16px; }
+header { gap: 14px; padding-inline: 22px; box-shadow: none; }
+header .logo { width: 190px; min-width: 190px; font-size: 25px; }
+header .search { max-width: 620px; margin-right: auto; box-shadow: none; }
+header .upload { width: 44px; padding: 0; }
+header .upload span { display: none; }
+header .me { box-shadow: none; }
+.workTools { display: block; width: auto; padding: 0; background: var(--arch-cream); box-shadow: 4px 4px 0 #1a243022; }
+.workTools summary { display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 0 14px; list-style: none; white-space: nowrap; }
+.workTools summary::-webkit-details-marker { display: none; }
+.workTools button, .workTools summary { color: var(--arch-ink); border-radius: 0; }
+.workTools button:hover, .workTools summary:hover { background: var(--arch-plaster); }
+.workToolsMenu { position: absolute; top: calc(100% + 8px); right: 0; display: grid; gap: 2px; width: 260px; max-height: min(68dvh, 520px); overflow: auto; padding: 10px; text-align: left; background: var(--arch-cream); border: 2px solid var(--arch-ink); box-shadow: 5px 5px 0 #1a243022; }
+.workToolsMenu button { justify-content: flex-start; min-height: 42px; padding-inline: 10px; border-bottom: 1px solid #1a243035; }
+.workToolsMenu label { display: block; margin: 9px 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+.workToolsMenu select, .workToolsMenu input { margin-top: 6px; }
+.geoLaunch { background: var(--arch-cream); color: var(--arch-ink); border: 1px solid var(--arch-ink); border-radius: 0; box-shadow: none; }
+.map.leaflet-container { background-color: var(--arch-sky); background-image: linear-gradient(0deg, #1a24300b 1px, transparent 1px), linear-gradient(90deg, #1a24300b 1px, transparent 1px); background-size: 40px 40px; }
+.strip:has(.reel > small) { right: auto; width: min(330px, calc(100% - 36px)); padding: 8px 12px; }
+.strip:has(.reel > small) .reel { display: none; }
+.strip:has(.reel > small) .dockActions button[title] { display: none; }
+.strip:has(.reel > small) .row { margin: 0; }
+
+@media (min-width: 941px) {
+  .layout { display: block; position: relative; height: calc(100dvh - 78px); overflow: hidden; }
+  .layout .center { position: absolute; inset: 0; height: 100%; }
+  .layout aside { position: absolute; top: 0; bottom: 0; z-index: 5; width: clamp(300px, 25vw, 370px); height: 100%; visibility: hidden; opacity: 0; pointer-events: none; box-shadow: 8px 0 28px #1a243026; transition: transform .42s cubic-bezier(.2,.8,.2,1), opacity .3s, visibility 0s .42s; }
+  .layout aside.left { left: 0; transform: translateX(-105%); border-right: 2px solid var(--arch-ink); }
+  .layout aside.right { right: 0; transform: translateX(105%); border-left: 2px solid var(--arch-ink); box-shadow: -8px 0 28px #1a243026; }
+  .layout aside.visible { visibility: visible; opacity: 1; pointer-events: auto; transform: none; transition-delay: 0s; }
+  .mapTop { left: 24px; right: 24px; top: 24px; }
+  .legend { left: 24px; top: 82px; }
+  .controls { right: 24px; }
+  .workTools { top: 24px; }
+}
+@media (max-width: 1260px) and (min-width: 941px) {
+  header .logo { width: 155px; min-width: 155px; font-size: 22px; }
+  .shell-nav button span { display: none; }
+  .shell-nav button { width: 39px; padding: 0; }
+  header .primary span { display: none; }
+  header .primary { width: 44px; padding: 0; }
+}
+@media (max-width: 940px) {
+  .shell-nav { display: none; }
+  .workTools { top: 126px; left: auto; right: 10px; transform: none; box-shadow: none; }
+  .workToolsMenu label { display: block; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .layout aside { transition: none; }
+}
+
+/* The navigation and actions share one larger, quieter top bar. */
+header .workTools { position: relative; top: auto; left: auto; right: auto; transform: none; z-index: 10; flex: none; }
+header .workTools summary { min-height: 50px; }
+header .workToolsMenu { z-index: 20; }
+header .workTools[data-active="true"] summary { background: var(--arch-sand); }
+header .search { height: 52px; }
+header .primary, header .upload { height: 50px; }
+header .me { width: 44px; height: 44px; }
+.shell-nav { min-height: 52px; }
+
+/* Give the map controls a clear reading order. */
+.geoLaunch { top: 144px; left: 30px; min-height: 42px; padding: 0 14px; }
+
+/* Assistant uses the same editorial spacing as the template's information panels. */
+.assistantPanel { padding: 0; border: 0; background: transparent; }
+.assistantIntro { padding-bottom: 25px; border-bottom: 2px solid var(--arch-ink); }
+.assistantBack { display: flex; width: max-content; align-items: center; gap: 4px; padding: 5px 0; margin-bottom: 35px; color: var(--arch-brick); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
+.assistantBack svg { width: 16px; height: 16px; }
+.assistantIntro .architecture-kicker { display: block; color: var(--arch-brick); }
+.assistantIntro h2 { display: block; margin: 12px 0 14px; font-size: clamp(34px, 3vw, 48px); line-height: .95; text-transform: uppercase; }
+.assistantIntro p { margin: 0; font-size: 14px; }
+.assistantComposer { margin-top: 28px; padding: 18px; background: var(--arch-cream); border: 2px solid var(--arch-ink); }
+.assistantComposer label { display: block; margin: 0 0 10px; font-size: 11px; font-weight: 700; letter-spacing: .1em; }
+.assistantComposer input { min-height: 48px; margin: 0; }
+.assistantActions { display: flex; gap: 8px; margin-top: 12px; }
+.assistantActions .primary { flex: 1; justify-content: space-between; }
+.assistantActions button:last-child { width: 46px; flex: none; background: white; border: 2px solid var(--arch-ink); }
+.assistantActions button:last-child:hover { background: var(--arch-sand); }
+.assistantPending { margin-top: 15px; padding: 12px; background: var(--arch-plaster); }
+
+@media (min-width: 941px) {
+  header { height: 100px; padding-inline: 28px; }
+  .layout { height: calc(100dvh - 100px); }
+  .layout aside.right:has(.assistantPanel) { width: min(410px, 34vw); }
+  .mapTop { left: 30px; right: 30px; top: 26px; }
+  .legend { left: 30px; top: 88px; }
+}
+@media (max-width: 940px) {
+  header .workTools summary { min-height: 40px; }
+  .geoLaunch { left: 10px; top: 104px; }
+}
+@media (max-width: 680px) {
+  header { grid-template-columns: minmax(0, 1fr) auto auto auto; }
+  header .logo { width: auto; min-width: 0; font-size: 19px; }
+  header .workTools { grid-row: 1; grid-column: 2; }
+  header .workTools summary { min-height: 37px; padding: 0 8px; font-size: 12px; }
+  header .upload { display: none; }
+  header .primary { grid-row: 1; grid-column: 3; }
+  header .me { grid-row: 1; grid-column: 4; height: 37px; width: 37px; }
+  header .search { grid-row: 2; grid-column: 1 / -1; height: 41px; }
+  .assistantIntro h2 { font-size: 39px; }
+}
+@media (max-width: 375px) {
+  header .logo { font-size: 17px; }
+  header .logo small { font-size: 7px; }
+  header .workTools summary { font-size: 0; gap: 0; width: 37px; justify-content: center; }
+  header .workTools summary svg { width: 17px; height: 17px; }
+}

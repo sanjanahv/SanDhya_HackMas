@@ -87,7 +87,7 @@ export function AskBar({
         ref={box}
         id="query"
         role="combobox"
-        aria-label="Ask FlowFiles"
+        aria-label="Ask about properties"
         aria-autocomplete="list"
         aria-controls="askChoices"
         aria-expanded={visible}

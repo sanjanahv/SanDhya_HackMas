@@ -88,7 +88,7 @@ export function Answer({
               {e.allDay ? "All day" : hour(e.time)} · {e.phase}
             </strong>
             <small>
-              {client(e.client)?.name} {e.site} · {e.origin || "FlowFiles"}
+              {client(e.client)?.name} {e.site} · {e.origin || "Workspace"}
             </small>
             {e.notes && <p>{e.notes}</p>}
             {e.outcome && <Stage value={e.outcome} />}

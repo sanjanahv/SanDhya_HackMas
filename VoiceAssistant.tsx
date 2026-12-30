@@ -31,7 +31,7 @@ function Settings({v}:{v:Voice}){
   const cloud=service.cloud?.startsWith("Configured");
   return <div className="vxSettings">
     <strong>Voice settings</strong>
-    <small>Local voice uses this FlowFiles server. AI-generated speech can be heard by others.</small>
+    <small>Local voice uses this app's server. AI-generated speech can be heard by others.</small>
     <div className="vxPair">
       <label>Recognize<select value={o.language} onChange={e=>change({language:e.target.value})}>{langs}</select></label>
       <label>Reply in<select value={o.reply} onChange={e=>change({reply:e.target.value})}>{langs}</select></label>
