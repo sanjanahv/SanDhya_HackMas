@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Camera, FolderOpen, Plus, Trash2 } from "lucide-react";
+import { ImportLocation, locate } from "./ImportLocation";
 import { api } from "./api";
 const send = (path, file, info) => {
   let b = new FormData();
@@ -57,10 +58,10 @@ function Preview({ file, m, site }) {
       ctx.fillStyle = "#fff";
       ctx.fillText(
         [
-          (m.lat ?? site?.lat)?.toFixed(6),
-          (m.lon ?? site?.lon)?.toFixed(6),
+          (m.pin?.lat ?? m.lat)?.toFixed(6),
+          (m.pin?.lon ?? m.lon)?.toFixed(6),
           m.date || "Capture time unknown",
-          m.site === "pending" && !m.lat ? "No GPS" : m.origin,
+          m.pin ? "User pin" : m.origin,
         ].join("    "),
         22,
         c.height - 25,
@@ -92,16 +93,7 @@ export default function Import({
     video(undefined);
   }
   async function open() {
-    tell("Requesting camera and location…");
-    navigator.geolocation?.getCurrentPosition(
-      async (p) => {
-        const { latitude: lat, longitude: lon, accuracy } = p.coords;
-        loc({ lat, lon, accuracy });
-        tell("GPS ±" + Math.ceil(accuracy) + " m");
-      },
-      () => tell("Location unavailable. Confirm a site manually."),
-      { enableHighAccuracy: true, timeout: 10000 },
-    );
+    tell("Requesting camera…");
     try {
       let st = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 } },
@@ -130,11 +122,11 @@ export default function Import({
     c.width = v.videoWidth;
     c.height = v.videoHeight;
     c.getContext("2d").drawImage(v, 0, 0);
+    const cameraAt = new Date().toISOString();
     c.toBlob(
       (b) =>
         load([new File([b], "Capture.jpg", { type: "image/jpeg" })], {
-          ...gps,
-          date: new Date().toLocaleString("en-IN"),
+          device:gps.at?gps:null, cameraAt,
         }),
       "image/jpeg",
       0.96,
@@ -164,6 +156,7 @@ export default function Import({
           m.lat != null
             ? await api("address?lat=" + m.lat + "&lon=" + m.lon)
             : "";
+        Object.assign(m, extra);
         m.client = "";
         m.notes = "";
         batch.push({ file, m });
@@ -268,6 +261,7 @@ export default function Import({
           Capture
         </button>
       )}
+      {stream && <button type="button" onClick={()=>locate().then((p:any)=>{loc(p); tell("GPS ±"+Math.ceil(p.accuracy)+" m")}).catch(e=>tell(e.message))}>Use current location</button>}
       <p>{busy || msg}</p>
       {!busy && !list.length && (
         <>
@@ -356,8 +350,9 @@ export default function Import({
                         ? "±" + Math.round(m.accuracy) + " m"
                         : "accuracy unknown")}
                 </small>
+                <ImportLocation {...{m,file,sites:data.sites}} patch={p=>update(i,p)} recheck={p=>send("check",file,p)}/>
                 <label>
-                  Property
+                  Property · Confirm link or keep unassigned
                   <select
                     required
                     value={m.site}
@@ -365,13 +360,13 @@ export default function Import({
                   >
                     <option value="">Confirm site manually</option>
                     <option value="pending">
-                      No verified site · keep off map
+                      No confirmed parcel
                     </option>
                     {options}
                   </select>
                 </label>
                 <label>
-                  Locality
+                  Locality / address
                   <input
                     value={m.address}
                     onChange={(e) => update(i, { address: e.target.value })}

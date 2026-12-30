@@ -11,6 +11,7 @@ import {
   Minus,
   Navigation2,
 } from "lucide-react";
+import { GeoWorkspace, outline as siteOutline, edges } from "./GeoWorkspace";
 import { colors, media } from "./api";
 const pinColors = {
   confirmed: "#12ad75",
@@ -32,7 +33,9 @@ export function SiteMap({
   photos,
   openPhoto,
   highlighted,
+  geo,
 }) {
+  const expanded=!!geo.request;
   const el = useRef(null),
     map = useRef<any>(null);
   const [plan, setPlan] = useState(false),
@@ -59,7 +62,7 @@ export function SiteMap({
   ) {
     if (!group.length) return;
     map.current.fitBounds(
-      group.flatMap((s) => s.polygon),
+      group.flatMap(edges),
       {
         paddingTopLeft: [55, 108],
         paddingBottomRight: [66, 198],
@@ -79,15 +82,15 @@ export function SiteMap({
       zoomSnap: 0.25,
       attributionControl: true,
       maxZoom: 21,
-      minZoom: 9,
+      minZoom: 1,
     } as any));
     m.attributionControl.setPrefix(false);
     m.on("moveend", () => {
       let p = m.getCenter();
-      set(p.lat.toFixed(5) + "° N, " + p.lng.toFixed(5) + "° E");
+      set(p.lat.toFixed(5) + "°, " + p.lng.toFixed(5) + "°");
     });
     m.on("zoomend", () => setZoom(m.getZoom()));
-    fit();
+    if(sites.length)fit();else m.fitWorld();
     const obs = new ResizeObserver(() => {
       m.invalidateSize();
     });
@@ -132,13 +135,14 @@ export function SiteMap({
   }, [sat, plan]);
   useEffect(() => {
     const group = L.layerGroup().addTo(map.current);
-    if (zoom >= 15)
+    if (!expanded && zoom >= 15)
       sites.forEach((s) => {
+        if(!s.polygon?.length && !s.geo?.boundary)return;
         const active = !hits || hits.includes(s.id),
           color = colors[s.status];
         const close = zoom >= 18;
         const center = map.current.project([s.lat, s.lon], zoom);
-        const points = s.polygon.map((pt) => map.current.project(pt, zoom));
+        const points = edges(s).map((pt) => map.current.project(pt, zoom));
         const radius = Math.min(
           ...points.map((pt, i) =>
             L.LineUtil.pointToSegmentDistance(
@@ -149,9 +153,9 @@ export function SiteMap({
           ),
         );
         const label = radius > 38 && active;
-        const warning = Math.abs(s.area / Number(s.record) - 1) > 0.1;
+        const warning = Math.abs((s.geo?.m2 ?? s.area) / Number(s.record) - 1) > 0.1;
         if (close)
-          L.polygon(s.polygon, {
+          L.polygon(siteOutline(s), {
             smoothFactor: 0,
             weight: 7,
             color: "#061f30",
@@ -159,7 +163,7 @@ export function SiteMap({
             fill: false,
             interactive: false,
           }).addTo(group);
-        const p = L.polygon(s.polygon, {
+        const p = L.polygon(siteOutline(s), {
           smoothFactor: 0,
           weight: close ? 3.5 : 1.5,
           color: close && s.status === "Available" ? "#f0f7ff" : color,
@@ -180,7 +184,7 @@ export function SiteMap({
           });
         }
         if (active && radius > 22)
-          s.polygon.forEach((pt) =>
+          edges(s).forEach((pt) =>
             L.circleMarker(pt, {
               radius: 3.6,
               weight: 2,
@@ -203,14 +207,14 @@ export function SiteMap({
                   '"><b>#' +
                   String(s.number).replace(/[^0-9a-z/-]/gi, "") +
                   "</b><small>" +
-                  (warning ? "Check area" : s.area + " m²") +
+                  (warning ? "Check area" : (s.geo?.m2 ?? s.area) + " m²") +
                   "</small></div>",
                 iconAnchor: [36, 20],
                 iconSize: [72, 40],
               }),
             }).addTo(group),
           );
-        const attached = photos.filter((m) => m.site === s.id).length;
+        const attached = photos.filter((m) => (m.sites || [m.site]).includes(s.id)).length;
         targets.forEach((target) =>
           target.bindTooltip(
             s.id +
@@ -231,8 +235,9 @@ export function SiteMap({
     return () => {
       group.remove();
     };
-  }, [sites, hits, photos, select, zoom, plan]);
+  }, [sites, hits, photos, select, zoom, plan, expanded]);
   useEffect(() => {
+    if(expanded)return;
     if (focus?.photoOverview) {
       setView("photos");
       setPlan(false);
@@ -245,7 +250,7 @@ export function SiteMap({
     }
     if (focus) setView(focus.id || "");
     if (focus)
-      map.current.flyTo([focus.lat, focus.lon], 20, {
+      map.current.stop().flyTo([focus.lat, focus.lon], 20, {
         duration: 0.6,
         animate: !matchMedia("(prefers-reduced-motion: reduce)").matches,
       });
@@ -274,7 +279,7 @@ export function SiteMap({
   useEffect(() => {
     const changed = previousFocus.current !== focus;
     previousFocus.current = focus;
-    if (!gallery || (changed && focus && !focus.photoOverview && !focus.ref))
+    if (expanded || !gallery || (changed && focus && !focus.photoOverview && !focus.ref))
       return;
     if (changed && focus?.ref && focus.ref !== selected?.ref) return;
     if (changed && focus?.photoOverview && selected) return;
@@ -298,6 +303,7 @@ export function SiteMap({
   useEffect(() => {
     const m = map.current;
     const group = L.layerGroup().addTo(m);
+    if(expanded)return ()=>{group.remove()};
     const people = new Map<string, any>(clients.map((c) => [c.id, c]));
     function linked(item) {
       return [...new Set([item.client, ...(item.referenceClients || [])])]
@@ -417,7 +423,7 @@ export function SiteMap({
     return () => {
       group.remove();
     };
-  }, [view, photos, focus, clients]);
+  }, [view, photos, focus, clients,expanded]);
   useEffect(() => {
     const ids = new Set(highlighted.split(","));
     el.current.querySelectorAll(".refPoint").forEach((pin) => {
@@ -450,6 +456,7 @@ export function SiteMap({
             aria-label="Focus on a parcel"
             value={view}
             onChange={(e) => {
+              geo.show(null);
               setView(e.target.value);
               if (
                 e.target.value === "photos" ||
@@ -492,7 +499,9 @@ export function SiteMap({
           {plan ? "Plan" : sat ? "Satellite" : "Streets"}
         </button>
       </div>
-      <div className="legend">
+      {expanded ? <GeoWorkspace {...{geo,sites,photos,map,select,openPhoto,highlighted,hits}}/> :
+        <button className="geoLaunch" onClick={()=>geo.show({})}><MapPin size={16}/>Map tools</button>}
+      <div className="legend" hidden={expanded}>
         <span>
           <i style={{ background: pinColors.confirmed }} />
           {gallery ? 'Confirmed' : 'Sold'}
