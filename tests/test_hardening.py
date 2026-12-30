@@ -170,3 +170,12 @@ class Hardening(unittest.TestCase):
   with self.assertRaises(ValueError):maintenance.restore(backup,Path(_sandbox.name)/'bad-restore')
 
 if __name__=='__main__':unittest.main()
+
+class ReportIntegration(unittest.TestCase):
+ def test_reports(self):
+  import business_api,io,openpyxl
+  r=business_api.dashboard()
+  self.assertEqual(len(r['inventory']),len(server.get()['sites']))
+  b=openpyxl.load_workbook(io.BytesIO(business_api.dashboard(export='xlsx').body))
+  self.assertEqual(b['inventory'].max_row,len(r['inventory'])+1)
+  self.assertTrue(business_api.dashboard(export='pdf').body.startswith(b'%PDF'))

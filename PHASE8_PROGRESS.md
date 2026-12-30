@@ -15,3 +15,7 @@ feature/phase8-analytics, with dependent base documented before publication.
 
 Initial metric/UI drafts exist but are not yet verified. Unknown dates, prices,
 revenue, verified locations and historical cohorts must never be fabricated.
+
+## Reporting service based on 10ff464
+
+business_metrics.py and business_api.py project current cohorts and dated ledger activity without schema changes. PDF and XLSX use identical filters. Install requirements.txt for export dependencies. Tests passed for duplicate sales, unknown dates, empty denominators, workbook inventory reconciliation and PDF generation. Backend 51 passed, two model tests skipped.

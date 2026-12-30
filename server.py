@@ -14,6 +14,8 @@ app=FastAPI()
 import calendar_api
 calendar_api.install()
 app.include_router(calendar_api.router)
+import business_api
+app.include_router(business_api.router)
 from security import AccessMiddleware
 app.add_middleware(AccessMiddleware)
 app.add_middleware(CORSMiddleware,allow_origins=['https://localhost','capacitor://localhost'],allow_methods=['GET','POST'],allow_headers=['Content-Type'])
