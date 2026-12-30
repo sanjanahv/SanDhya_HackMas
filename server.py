@@ -450,4 +450,17 @@ def ask(body:dict):
  else:result['source']='FlowFiles'
  if result.get('projects') is not None:result['source']='FlowFiles projects'
  return dialogue.ground(assistant_engine.verify(result,s),s)
+@app.get('/api/health')
+def health():
+ import time
+ from security import METRICS
+ return {'status':'ok','mode':os.getenv('FLOW_MODE','demo'),'uptimeSeconds':round(time.time()-METRICS['startedAt'],2)}
+
+@app.get('/api/metrics')
+def metrics():
+ from security import METRICS
+ lats=sorted(METRICS['latenciesMs'])
+ n=len(lats)
+ return {'requestsTotal':METRICS['requestsTotal'],'errorsTotal':METRICS['errorsTotal'],'latencyP50Ms':round(lats[n//2],2) if n else 0.0,'latencyP95Ms':round(lats[min(n-1,int(n*0.95))],2) if n else 0.0,'samples':n}
+
 if Path('dist').exists():app.mount('/',StaticFiles(directory='dist',html=True))
