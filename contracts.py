@@ -11,13 +11,14 @@ class ChangeRequest(BaseModel):
     complete: Literal['','Continue meeting','Confirmed','Rejected'] = ''
     reassign: bool = False
     sync: bool = False
+    conflictReviewed: bool = False
     class Config:
         extra='forbid'
 
 FIELDS={
  'clients':set('id name phone email notes site stage demo revision'.split()),
  'sites':set('id name number area record polygon lat lon status client interests soldAt revision'.split()),
- 'meetings':set('id title time end timezone allDay client site notes completed outcome googleId external origin link updated demo choosing revision syncStatus'.split()),
+ 'meetings':set('id title time end timezone allDay client site notes completed outcome googleId external origin link updated demo choosing revision syncStatus remoteStatus'.split()),
 }
 
 def validate_change(body,s):
@@ -27,7 +28,7 @@ def validate_change(body,s):
         raise HTTPException(422,'Invalid change request')
     kind=body['kind'];row=body['row']
     if not isinstance(row,dict):raise HTTPException(422,'Record must be an object')
-    for flag in ('delete','reassign','sync'):
+    for flag in ('delete','reassign','sync','conflictReviewed'):
         if flag in body and type(body[flag]) is not bool:raise HTTPException(422,'Invalid change flag')
     if set(row)-FIELDS[kind]:raise HTTPException(422,'Unknown record fields')
     if not isinstance(row.get('id'),str) or not 1<=len(row['id'])<=128:raise HTTPException(422,'Invalid record ID')

@@ -5,6 +5,8 @@ import {
   resetOptions,
 } from "./AssistantSettings";
 import { Conversation } from "./Conversation";
+import {CalendarTools} from "./CalendarTools";
+import "./calendar-tools.css";
 import { checkAnswer } from "./checkAnswer";
 import { Waveform } from "./Waveform";
 import React, { useEffect, useState } from "react";
@@ -676,11 +678,19 @@ function App() {
         return;
       savingNow(true);
       try {
+        let conflictReviewed=false;
+        if(kind==='meetings'&&!del&&!complete){
+          const check=await api('calendar/conflicts',{time:item.time,end:item.end||null,id:item.id});
+          if(check.conflicts.length||check.outsideHours){
+            if(!confirm('Calendar warning: '+check.conflicts.length+' overlapping or buffered events'+(check.outsideHours?' and outside configured working time':'')+'. Save anyway after review?'))return;
+            conflictReviewed=true;
+          }
+        }
         const synchronize = kind === "meetings" && !!(item.googleId || linked);
         if (complete) {
           data(await api("change", { kind, row: item, complete, reassign, sync: synchronize }));
           fly({ ...site(item.site) });
-        } else data(await api("change", { kind, row: item, delete: del, sync: synchronize }));
+        } else data(await api("change", { kind, row: item, delete: del, sync: synchronize, conflictReviewed }));
         if (synchronize) {
           try {
             for (const operation of await api('calendar-sync')) {
@@ -1530,6 +1540,9 @@ function App() {
             .filter((e) => !past(e) && e.time.slice(0, 10) > day)
             .slice(0, 6)
             .map(event)}
+          <CalendarTools day={day} revision={d} onMeeting={id=>{const e=meetings.find(e=>e.id===id);if(e)open('Edit meeting',e);else note('External appointment: open Google Calendar to edit it.');}}
+            onSlot={slot=>open('Schedule meeting',{id:crypto.randomUUID(),title:'Site visit',client:'',site:'',notes:'',...slot})}
+            onRefresh={async()=>{if(linked){try{const result=await api('calendar/refresh',await googleWindow(d));data(result.state);note('Calendar refreshed from Google.');}catch(e){note(e.message);}}else await refresh();}} onError={note}/>
         </aside>
       </main>
       <nav>

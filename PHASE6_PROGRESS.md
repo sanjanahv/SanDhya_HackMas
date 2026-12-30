@@ -1,0 +1,40 @@
+# Phase 6 — Calendar and intelligent automation
+
+Specification: user-shared `# FLOWFILES REAL ESTATE V3.0.txt`, sections 6.1–6.11.
+Baseline: 38d67a185ed92696f523618b1a09da85d138fcba.
+Branch: feature/phase6-calendar. Push feature branches only; do not merge main.
+
+## Work chunks
+
+1. Establish the latest baseline, preserve existing drafts, and run regressions.
+2. Calendar interval model, configurable business hours/buffers and conflict checks.
+3. Availability recommendations and confirmed conversational meeting operations.
+4. Google calendar selection, disconnect/reconnect and durable bidirectional sync.
+5. Configurable in-app/browser reminders with snooze/dismiss and deduplication.
+6. Daily briefings, recorded-note summaries and expanded calendar UI.
+7. Integration, failure/restart tests, real renders and documentation; commit/push.
+
+## Current checkpoint
+
+- Phase 1/2 implementations are present at the baseline. No changes to voice
+  extraction or speech synthesis are in scope; Dhyan owns Phase 3.
+- Early Phase 7/8 drafts are being preserved separately while Phase 6 is completed.
+- External Google verification requires an explicitly connected disposable
+  calendar. Mocked transport tests must be labeled as mocked.
+- New runtime tables must be additive; existing records and private files remain
+  untouched during verification. Use isolated data and block external transports.
+- Work is in progress. No chunk is marked verified before its checks pass.
+
+## Checkpoint 01 — scheduling foundation
+
+- Added calendar_service.py and calendar_api.py for interval normalization,
+  overlap/buffer checks, working-day/break policy and available slots. Calendar
+  policy/cache/reminder tables are additive. Calendar writes recheck rules in the
+  existing transaction and require explicit review for manual exceptions.
+- Added duration edits to existing previews and a confirmed local cancellation
+  path. Typed and transcribed text share the existing dialogue/decision pipeline.
+- Added a compact daily briefing, recorded-note summaries and availability UI.
+- Verified 49 Python checks passed, 2 model-dependent checks skipped; all five
+  calendar transport tests passed; TypeScript passed. Phase 6 is not complete.
+- Next chunk: calendar provider selection/disconnection, sync state/recovery and
+  conflict resolution, followed by reminders and expanded agenda testing.

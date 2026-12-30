@@ -5,7 +5,7 @@ export async function api(path: string, body?: any) {
   if (path === 'change' && body?.row) {
     const { phase, choosing, stage, ...row } = body.row;
     if (body.kind === 'meetings') {
-      for (const key of ['completed','outcome','googleId','external','origin','link','updated','demo','syncStatus']) delete row[key];
+      for (const key of ['completed','outcome','googleId','external','origin','link','updated','demo','syncStatus','remoteStatus']) delete row[key];
     }
     body = { ...body, row };
   }

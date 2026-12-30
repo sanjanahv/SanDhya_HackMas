@@ -11,6 +11,9 @@ from relationships import decide,stage
 import re,requests,concurrent.futures,uuid,numpy as np
 import vision
 app=FastAPI()
+import calendar_api
+calendar_api.install()
+app.include_router(calendar_api.router)
 from security import AccessMiddleware
 app.add_middleware(AccessMiddleware)
 app.add_middleware(CORSMiddleware,allow_origins=['https://localhost','capacitor://localhost'],allow_methods=['GET','POST'],allow_headers=['Content-Type'])
@@ -50,6 +53,13 @@ def _change(body):
   a=s[kind]
   r.pop('stage',None)
   before=next((x.copy() for x in a if x['id']==r['id']),None)
+  if kind=='meetings' and not body.get('delete') and not r.get('completed') and (not before or any(before.get(k)!=r.get(k) for k in ('time','end'))):
+   import calendar_service
+   events,_=calendar_api.calendar_events(s)
+   span=calendar_service.interval(r)
+   p=calendar_api.policy()
+   if (calendar_service.conflicts(events,*span,skip=r['id'],buffer=p['buffer']) or calendar_service.outside_policy(span,p)) and not body.get('conflictReviewed'):
+    raise HTTPException(409,'This time overlaps a recorded appointment. Review the calendar and confirm the conflict explicitly.')
   if kind=='meetings':
    target=next((t for t in s['sites'] if t['id']==r.get('site')),None)
    if not target or not any(c['id']==r.get('client') for c in s['clients']):raise HTTPException(400,'Choose a site and client')

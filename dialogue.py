@@ -409,7 +409,8 @@ def run(raw,s,rank,ctx,options,root):
         # Any newer turn invalidates the old approval capability. Editing keeps only the slots.
         m.pending={}
         try:
-            result=route(q,s,m,rank,ctx,options,root)
+            import calendar_conversation
+            result=calendar_conversation.route(q,s,m,bool(ctx.get('thread'))) or route(q,s,m,rank,ctx,options,root)
         except (ValueError,OverflowError,IndexError):
             result=clarify('Check the date, time, selection or filters. Please provide a valid range.')
         if result:
