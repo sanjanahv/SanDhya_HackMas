@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import {
   Crosshair,
@@ -32,7 +32,7 @@ const polygon = (a: Fix[]) => ({
   type: "Polygon",
   coordinates: [[...a, a[0]].map(xy)],
 });
-const bounds = (b: L.LatLngBounds) =>
+export const bounds = (b: L.LatLngBounds) =>
   polygon(
     [
       b.getNorthWest(),
@@ -86,6 +86,7 @@ function Measurements({ g }) {
   if (!g) return null;
   return (
     <div className="geoStats">
+      <small>Map estimate · WGS84</small>
       {g.m2 != null && (
         <>
           <b>{g.m2.toLocaleString()} m²</b> · {g.ft2.toLocaleString()} ft²
@@ -96,17 +97,22 @@ function Measurements({ g }) {
               {Math.abs(g.difference) > 10 ? "· Review area" : ""}
             </small>
           )}
-          <details>
-            <summary>Side lengths</summary>
-            {g.sides.map((ring, i) => (
-              <p key={i}>{ring.map(lengthText).join(" · ")}</p>
-            ))}
-          </details>
+          {g.sides && (
+            <details>
+              <summary>Side lengths</summary>
+              {g.sides.map((ring, i) => (
+                <p key={i}>{ring.map(lengthText).join(" · ")}</p>
+              ))}
+            </details>
+          )}
         </>
       )}
       {g.metres != null && (
         <>
-          <b>{lengthText(g.metres)} straight-line</b>
+          <b>
+            {g.edge ? "Radius" : "Straight-line"} · {g.metres.toFixed(1)} m ·{" "}
+            {(g.metres / 1000).toFixed(3)} km
+          </b>
           <small>{g.legs?.map(lengthText).join(" + ")}</small>
         </>
       )}
@@ -175,16 +181,60 @@ export function GeoWorkspace({
     [road, profile] = useState("");
   const [extent, change] = useState(0),
     [table, rows] = useState([]);
+  const [regionSize, setRegionSize] = useState<any>();
+  const [scope, setScope] = useState<any>({});
   const controller = useRef<AbortController>(null);
+  const input = useMemo(() => {
+    const payload: any = {
+      ...scope,
+      status,
+      interest,
+      minArea: area,
+      verified,
+      conditions: [
+        ...(scope.conditions || []),
+        ...(amenity ? [{ category: amenity, radius: limit }] : []),
+      ],
+    };
+    if (visual) {
+      const matched = new Set(highlighted.split(","));
+      const previous = scope.ids ? new Set(scope.ids) : null;
+      payload.ids = photos
+        .filter((p) => matched.has(p.id))
+        .flatMap((p) => p.sites || [])
+        .filter((id) => !previous || previous.has(id));
+    }
+    return payload;
+  }, [
+    area,
+    status,
+    interest,
+    verified,
+    visual,
+    highlighted,
+    photos,
+    scope,
+    amenity,
+    limit,
+  ]);
+  const byId = useMemo(
+    () => new Map<string, any>(sites.map((s) => [s.id, s])),
+    [sites],
+  );
+  const counts = useMemo(() => {
+    const values = new Map<string, number>();
+    for (const p of photos)
+      for (const k of p.sites || []) values.set(k, (values.get(k) || 0) + 1);
+    return values;
+  }, [photos]);
+
   const site = sites.find((s) => s.id === key),
     file = photos.find((p) => p.id === photo),
     subject = file || site,
     g = subject?.geo;
   const kind = file ? "photo" : "site";
   const visible =
-    ids == null
-      ? sites
-      : ids.map((id) => sites.find((s) => s.id === id)).filter(Boolean);
+    ids == null ? sites : ids.map((id) => byId.get(id)).filter(Boolean);
   const queueItems = photos.filter(
     (p) =>
       queue === "All" ||
@@ -269,7 +319,34 @@ export function GeoWorkspace({
   useEffect(() => {
     reset();
     fold(false);
-    drawn(null);
+    const f = req.filters || {};
+    const constraints = f.conditions || req.conditions || [];
+    const selectedCircle = constraints.find(
+      (c) => c.point && c.radius && !c.away,
+    );
+    const single = constraints.find((c) => c.category && c.radius && !c.away);
+    const additional = constraints.filter(
+      (c) => c !== selectedCircle && c !== single,
+    );
+    const rest: any = {};
+    for (const k of ["client", "exclude", "excludeSold", "ids"])
+      if (k in f) rest[k] = f[k];
+    if (additional.length) rest.conditions = additional;
+    setScope(rest);
+    state(f.status || "");
+    stage(f.interest || "");
+    min(f.minArea || 0);
+    only(!!f.verified);
+    within(false);
+    category(single?.category || "");
+    radius(single?.radius || selectedCircle?.radius || 2000);
+    drawn(
+      f.region
+        ? { region: f.region }
+        : selectedCircle
+          ? { circle: selectedCircle }
+          : null,
+    );
     places(req.places || []);
     filter(req.ids ?? null);
     rows(req.results || []);
@@ -284,14 +361,16 @@ export function GeoWorkspace({
       pic("");
       page(req.route ? "Visit" : "Explore");
       if (req.route) choose(req.ids);
-      const condition = req.conditions?.find((c) => c.point && c.radius);
-      if (condition) drawn({ circle: condition });
+
       flight(map.current, req.route?.stops || [...pts, ...(req.places || [])]);
     } else if (!key) pick(sites[0]?.id || "");
   }, [req]);
   useEffect(() => {
     const p = position(site);
-    if (!p) { places([]); return; }
+    if (!p) {
+      places([]);
+      return;
+    }
     const c = new AbortController();
     api("geo/nearby", p, c.signal)
       .then((r) => {
@@ -319,12 +398,47 @@ export function GeoWorkspace({
       current,
       selection: chosen,
       selected: tab === "Parcel" ? key : undefined,
-      ...(region || { region: bounds(map.current.getBounds()) }),
+      viewport: bounds(map.current.getBounds()),
+      filters: input,
+      results: ids,
+      ...(region?.circle
+        ? { circle: region.circle }
+        : region?.region
+          ? { region: region.region }
+          : {}),
     };
     return () => {
       geo.context.current = {};
     };
-  }, [current, chosen, key, tab, region, extent]);
+  }, [current, chosen, key, tab, region, extent, input, ids]);
+  useEffect(() => {
+    setRegionSize(undefined);
+    if (!region) return;
+    const c = new AbortController();
+    api(
+      "geo/measure",
+      region.circle ? { circle: region.circle } : { boundary: region.region },
+      c.signal,
+    )
+      .then(setRegionSize)
+      .catch((e) => {
+        if (e.name !== "AbortError") tell(e.message);
+      });
+    return () => c.abort();
+  }, [region]);
+  function editArea() {
+    if (region.circle) {
+      if (!regionSize?.edge) return;
+      begin("circle");
+      points([region.circle.point, region.edge || regionSize.edge]);
+    } else {
+      const v = region.region.coordinates[0]
+        .slice(0, -1)
+        .map(([lon, lat]) => ({ lat, lon }));
+      begin(region.shape === "rectangle" ? "rectangle" : "polygon");
+      points(region.shape === "rectangle" ? [v[0], v[2]] : v);
+    }
+  }
   function apply(p: Fix[]) {
     past((old) => [...old, path]);
     future([]);
@@ -351,6 +465,7 @@ export function GeoWorkspace({
     return polygon(path);
   }
   useEffect(() => {
+    stats(null);
     if (path.length < 2) return;
     const c = new AbortController();
     const timer = setTimeout(
@@ -360,7 +475,7 @@ export function GeoWorkspace({
             mode === "line" ||
             mode === "circle" ||
             (path.length < 3 && mode !== "rectangle")
-              ? { points: path }
+              ? { points: path, shape: mode }
               : { boundary: boundary() };
           const r = await api("geo/measure", payload, c.signal);
           stats(r);
@@ -460,9 +575,23 @@ export function GeoWorkspace({
       }
     }
     for (const f of photos) {
-      if (layers.Photos || f === file) collect(position(f), "F", f);
+      const display = position(f);
+      const fixes = [f.geo?.capture, f.geo?.device].filter(Boolean);
+      const shared =
+        layers.Camera &&
+        fixes.some((p) => p.lat === display?.lat && p.lon === display?.lon);
+      if (layers.Photos && display && !shared) {
+        collect(display, "F", f);
+        if (layers.Accuracy && display.accuracyM)
+          add(
+            L.circle(ll(display), {
+              radius: display.accuracyM,
+              interactive: false,
+            }),
+          );
+      }
       if (layers.Camera)
-        for (const p of [f.geo?.capture, f.geo?.device].filter(Boolean)) {
+        for (const p of fixes) {
           dot(p, "#377cee", p.source, 6).on("click", () => inspect(f));
           if (layers.Accuracy && p.accuracyM)
             add(L.circle(ll(p), { radius: p.accuracyM, interactive: false }));
@@ -478,12 +607,25 @@ export function GeoWorkspace({
             : chosen.includes(o.item.id) ||
               (o.item.id === key && tab === "Parcel"),
         );
-      const color = isPhoto ? "#1855a3" : colors[item.status];
+      const color = isPhoto
+        ? p.verified
+          ? "#007a67"
+          : "#1855a3"
+        : colors[item.status];
+      const nPhotos = list.reduce(
+        (sum, o) => sum + (counts.get(o.item.id) || 0),
+        0,
+      );
+      const badge =
+        !many && !isPhoto && nPhotos
+          ? '<span class="geoCount">' + nPhotos + "</span>"
+          : "";
       const icon = L.divIcon({
         className:
           "geoDot" +
           (marked ? " selected" : "") +
-          (isPhoto ? " estimated" : ""),
+          (isPhoto && !p.verified ? " estimated" : "") +
+          (isPhoto && p.verified ? " attested" : ""),
         iconSize: [32, 32],
         html:
           '<b style="background:' +
@@ -496,7 +638,8 @@ export function GeoWorkspace({
               : String(item.number || "•")
                   .replace(/[^a-z0-9/-]/gi, "")
                   .slice(0, 4)) +
-          "</b>",
+          "</b>" +
+          badge,
       });
       add(
         L.marker(ll(p), {
@@ -512,7 +655,12 @@ export function GeoWorkspace({
               ? list.length + (isPhoto ? " photo points" : " sites")
               : isPhoto
                 ? p.source
-                : item.id + " · " + item.status,
+                : item.id +
+                  " · " +
+                  item.status +
+                  " · " +
+                  nPhotos +
+                  " linked photos",
           ),
         )
         .on("click", () => {
@@ -549,8 +697,9 @@ export function GeoWorkspace({
       interactive: false,
       dashArray: "6 4",
     };
-    if (region?.region) add(L.geoJSON(region.region, { style }));
-    if (region?.circle)
+    if (region?.region && !["circle", "rectangle", "polygon"].includes(mode))
+      add(L.geoJSON(region.region, { style }));
+    if (region?.circle && !["circle", "rectangle", "polygon"].includes(mode))
       add(
         L.circle(ll(region.circle.point), {
           ...style,
@@ -597,7 +746,7 @@ export function GeoWorkspace({
         add(
           L.circle(ll(path[0]), {
             ...style,
-            radius: measure?.metres || m.distance(...path.map(ll)),
+            radius: m.distance(...path.map(ll)),
           }),
         );
       else if (mode === "rectangle" && path.length === 2)
@@ -651,7 +800,6 @@ export function GeoWorkspace({
     region,
     route,
     near,
-    measure,
     highlighted,
   ]);
 
@@ -671,20 +819,14 @@ export function GeoWorkspace({
   }
   function runSearch(areaFilter = region) {
     run(async () => {
-      const conditions = areaFilter?.circle ? [areaFilter.circle] : [];
-      if (amenity) conditions.push({ category: amenity, radius: limit });
-      const payload: any = {
-        conditions,
-        status,
-        interest,
-        verified,
-        minArea: area,
+      const payload = {
+        ...input,
         region: areaFilter?.region,
+        conditions: [
+          ...input.conditions,
+          ...(areaFilter?.circle ? [areaFilter.circle] : []),
+        ],
       };
-      if (visual)
-        payload.ids = photos
-          .filter((p) => highlighted.split(",").includes(p.id))
-          .flatMap((p) => p.sites || []);
       const r = await api("geo/search", payload, startRequest());
       filter(r.results.map((s) => s.id));
       rows(r.results);
@@ -1050,6 +1192,9 @@ export function GeoWorkspace({
                       >
                         Remove last
                       </button>
+                      <button disabled={!path.length} onClick={() => apply([])}>
+                        Reset
+                      </button>
                     </div>
                     <Measurements g={measure} />
                     {mode !== "line" && (
@@ -1067,12 +1212,13 @@ export function GeoWorkspace({
                             runSearch(
                               mode === "circle"
                                 ? {
+                                    edge: path[1],
                                     circle: {
                                       point: path[0],
                                       radius: measure.metres,
                                     },
                                   }
-                                : { region: boundary() },
+                                : { region: boundary(), shape: mode },
                             );
                         }}
                       >
@@ -1118,7 +1264,10 @@ export function GeoWorkspace({
                       <button
                         className="on"
                         onClick={() =>
-                          runSearch({ region: bounds(map.current.getBounds()) })
+                          runSearch({
+                            region: bounds(map.current.getBounds()),
+                            shape: "rectangle",
+                          })
                         }
                       >
                         <Crosshair size={15} />
@@ -1126,6 +1275,8 @@ export function GeoWorkspace({
                       </button>
                       <button
                         onClick={() => {
+                          controller.current?.abort();
+                          setScope({});
                           drawn(null);
                           filter(null);
                           rows([]);
@@ -1240,16 +1391,46 @@ export function GeoWorkspace({
                     <button className="on" onClick={() => runSearch()}>
                       Apply filters
                     </button>
-                    {region && (
+                    {Object.keys(scope).length > 0 && (
                       <small>
-                        Selected{" "}
-                        {region.circle
-                          ? "circle · " + lengthText(region.circle.radius)
-                          : "map region"}{" "}
-                        · property pins inside
+                        Assistant filters retained · Clear to start over
                       </small>
                     )}
-                    <b>{visible.length} properties · recorded pins</b>
+                    {region && (
+                      <>
+                        <small>
+                          Selected{" "}
+                          {region.circle
+                            ? "circle · " + lengthText(region.circle.radius)
+                            : "map region"}{" "}
+                          · property pins inside
+                        </small>
+                        {regionSize && (
+                          <small>
+                            {regionSize.m2.toLocaleString(undefined, {
+                              maximumFractionDigits: 1,
+                            })}{" "}
+                            m² ·{" "}
+                            {regionSize.ft2.toLocaleString(undefined, {
+                              maximumFractionDigits: 1,
+                            })}{" "}
+                            ft² · estimated
+                          </small>
+                        )}
+                        <div className="geoRow">
+                          <button
+                            disabled={!!region.circle && !regionSize}
+                            onClick={editArea}
+                          >
+                            Edit area
+                          </button>
+                          <button onClick={() => runSearch(null)}>
+                            Remove area
+                          </button>
+                        </div>
+                      </>
+                    )}
+                    <b>{visible.length} {visible.length===1?"property":"properties"} · recorded pins</b>
                     {attribution}
                     {visible.slice(0, 100).map((s, i) => (
                       <div className="geoRow" key={s.id}>
@@ -1304,6 +1485,20 @@ export function GeoWorkspace({
                         <small>
                           {site.name} · {site.record} m² recorded ·{" "}
                           {selectedPhotos.length} photos
+                        </small>
+                        <small>
+                          CRM interest ·{" "}
+                          {Object.entries(
+                            Object.values<string>(site.interests || {}).reduce(
+                              (totals, v) => ({
+                                ...totals,
+                                [v]: (totals[v] || 0) + 1,
+                              }),
+                              {},
+                            ),
+                          )
+                            .map(([name, value]) => name + " " + value)
+                            .join(" · ") || "None recorded"}
                         </small>
                         <div className="geoRow">
                           <button onClick={() => focus(site)}>Focus</button>

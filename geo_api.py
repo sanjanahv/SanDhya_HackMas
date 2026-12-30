@@ -4,7 +4,7 @@ from fastapi.responses import FileResponse
 import store
 import geo_store
 import geo_footer
-from geo_core import geometry, metrics, distance, valid
+from geo_core import geometry, metrics, distance, valid, circle_summary
 from meeting_plans import principal
 
 router=APIRouter(prefix='/api/geo')
@@ -41,9 +41,11 @@ def footer(key:str):
 def measure(body:dict):
     try:
         if body.get('boundary'):return metrics(geometry(body['boundary']))
+        if body.get('circle'):return circle_summary(body['circle']['point'],body['circle']['radius'])
         pts=body['points']
         if not 2<=len(pts)<=5000 or not all(map(valid,pts)):raise ValueError()
         legs=[distance(a,b) for a,b in zip(pts,pts[1:])]
+        if body.get('shape')=='circle':return dict(**circle_summary(pts[0],legs[0]),legs=legs)
         return dict(metres=sum(legs),legs=legs)
     except (KeyError,ValueError,IndexError,TypeError,OverflowError):raise HTTPException(422,'Check coordinates and polygon intersections')
 

@@ -11,7 +11,7 @@ import {
   Minus,
   Navigation2,
 } from "lucide-react";
-import { GeoWorkspace, outline as siteOutline, edges } from "./GeoWorkspace";
+import { GeoWorkspace, bounds, outline as siteOutline, edges } from "./GeoWorkspace";
 import { colors, media } from "./api";
 const pinColors = {
   confirmed: "#12ad75",
@@ -134,6 +134,14 @@ export function SiteMap({
     };
   }, [sat, plan]);
   useEffect(() => {
+    if(expanded)return;
+    const m=map.current;
+    const update=()=>{if(m.getZoom()!=null)geo.context.current={viewport:bounds(m.getBounds())}};
+    update();
+    m.on("moveend resize",update)
+    return ()=>{m.off("moveend resize",update)}
+  },[expanded]);
+  useEffect(() => {
     const group = L.layerGroup().addTo(map.current);
     if (!expanded && zoom >= 15)
       sites.forEach((s) => {
@@ -249,6 +257,7 @@ export function SiteMap({
       return;
     }
     if (focus) setView(focus.id || "");
+    if(focus && (!Number.isFinite(focus.lat)||!Number.isFinite(focus.lon)))return;
     if (focus)
       map.current.stop().flyTo([focus.lat, focus.lon], 20, {
         duration: 0.6,

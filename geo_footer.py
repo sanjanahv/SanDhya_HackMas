@@ -11,17 +11,25 @@ from PIL import Image, ImageOps, ImageDraw, ImageFont
 def lines(m):
     g=m['geo']
     p=g.get('display')
-    title=m.get('address') or m.get('area') or 'Location not supplied'
+    parts=[]
+    for part in (m.get('address'),m.get('locality') or m.get('area'),m.get('city'),m.get('state'),m.get('country')):
+        if isinstance(part,str) and part.strip() and part.casefold() not in ' '.join(parts).casefold():parts.append(part.strip())
+    title=', '.join(parts) or 'Location not supplied'
     if not p:label='Location unknown'
-    elif p.get('verified'):label='Verified position'
+    elif p.get('verified'):label='Verified display position'
     elif 'estimate' in p['source'].lower():label='Approximate listing location'
     else:label=p['source']+'  /  Unverified'
     info=[]
-    for fix in (g.get('capture'),g.get('device'),g.get('manual') or p):
+    for fix in (g.get('capture'),g.get('device'),p):
         if not fix or ('estimate' in fix['source'].lower() and not fix.get('verified')):continue
         row=f"{fix['source']}   {fix['lat']:.6f}, {fix['lon']:.6f}"
         if fix.get('accuracyM'):row+=f"   +/- {fix['accuracyM']:.1f} m"
+        if fix.get('verified'):row+='   [verified]'
         if row not in info:info.append(row)
+    if p and not p.get('verified') and 'estimate' in p['source'].lower() and p.get('accuracyM'):
+        info.append(f"Reported uncertainty   +/- {p['accuracyM']:.1f} m")
+    for pin in g.get('verifiedProperties',[]):
+        info.append(f"Verified property {pin['id']}   {pin['lat']:.6f}, {pin['lon']:.6f}")
     if not g.get('capture') and not (g.get('cameraAt') and g.get('device')):
         info.append('Original capture GPS unavailable')
     at=g.get('capturedAt')

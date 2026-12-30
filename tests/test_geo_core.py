@@ -95,3 +95,24 @@ class Core(unittest.TestCase):
             self.assertNotIn('generated',str(geo_footer.lines(photos[0])))
             self.assertNotIn('1.000000',str(geo_footer.lines(photos[0])))
             self.assertEqual(db.execute('PRAGMA integrity_check').fetchone()[0],'ok')
+
+    def test_geometry_estimates_and_time_separation(self):
+        import math
+        summary=core.circle_summary(dict(lat=45,lon=-12),1000)
+        self.assertLess(abs(summary['m2']/(math.pi*10**6)-1),.0001)
+        self.assertLess(abs(summary['perimeter']/(math.pi*2000)-1),.0001)
+        self.assertRaises(ValueError,core.circle_summary,dict(lat=45,lon=-12),-1)
+        data=dict(evidence=dict(capture=None,capturedAt=None,issues=[]))
+        core.combine(data,dict(device=dict(lat=1,lon=1,accuracy=2,at='2025-01-01T10:03:00Z'),
+                              cameraAt='2025-01-01T10:00:00Z'),[parcel()])
+        self.assertTrue(any('minute' in issue for issue in data['evidence']['issues']))
+
+    def test_footer_does_not_conflate_claims(self):
+        m=dict(sample(),accuracy=31,city='City',state='State',country='Country')
+        m['geo']=geo_store.photo(m,set())
+        info=geo_footer.lines(m)
+        self.assertTrue(any('31.0 m' in row for row in info))
+        self.assertFalse(any('Verified property' in row for row in info))
+        self.assertIn('City, State, Country',info)
+        m['geo']['verifiedProperties']=[dict(id='fixture',lat=5,lon=6)]
+        self.assertTrue(any('Verified property' in row and '5.000000' in row for row in geo_footer.lines(m)))
