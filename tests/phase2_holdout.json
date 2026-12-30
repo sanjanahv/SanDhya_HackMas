@@ -1,0 +1,159 @@
+[
+  [
+    {
+      "query": "Please pull up Yara Fenn's status",
+      "clients": [
+        "aa"
+      ],
+      "contains": "Enquiry"
+    },
+    {
+      "query": "Which plots are linked to her?",
+      "sites": [
+        "BDA-415",
+        "BDA-731"
+      ]
+    },
+    {
+      "query": "Compare both of those by size",
+      "sites": [
+        "BDA-415",
+        "BDA-731"
+      ],
+      "contains": "comparison"
+    }
+  ],
+  [
+    {
+      "query": "Give me sites with at most 1 appointment in Lake District",
+      "sites": [
+        "BDA-606",
+        "BDA-731",
+        "BDA-415"
+      ]
+    }
+  ],
+  [
+    {
+      "query": "Of my leads, which have no upcoming appointments?",
+      "clients": [
+        "aa",
+        "cc"
+      ]
+    }
+  ],
+  [
+    {
+      "query": "I'd like to know the stage of Azur Stone",
+      "missingClient": true,
+      "clients": []
+    }
+  ],
+  [
+    {
+      "query": "Look up Olin Jai for me",
+      "clients": [
+        "bb"
+      ]
+    },
+    {
+      "query": "Is there a visit scheduled with him tomorrow?",
+      "events": [
+        "pending"
+      ]
+    }
+  ],
+  [
+    {
+      "query": "Count sales between 2037-03-01 and 2037-03-31",
+      "sites": [
+        "BDA-606"
+      ],
+      "contains": "1"
+    }
+  ],
+  [
+    {
+      "query": "How many client meetings took place in the last quarter?",
+      "kind": [
+        "clarify",
+        "unavailable",
+        "calendar"
+      ],
+      "events": [
+        "past"
+      ]
+    }
+  ],
+  [
+    {
+      "query": "Show unsold plots in order of increasing size",
+      "sites": [
+        "BDA-731",
+        "BDA-415"
+      ]
+    }
+  ],
+  [
+    {
+      "query": "Give me the registered purchase price for BDA-415",
+      "kind": [
+        "unavailable",
+        "clarify"
+      ]
+    }
+  ],
+  [
+    {
+      "query": "How much is my commission on the last transaction?",
+      "kind": [
+        "unavailable",
+        "clarify"
+      ]
+    }
+  ],
+  [
+    {
+      "query": "Set up an appointment with Anjo Rai on 2037-04-08 at 11:45 am",
+      "preview": "2037-04-08T11:45"
+    }
+  ],
+  [
+    {
+      "query": "ನಾಳೆ Olin Jai ಜೊತೆ ಸಭೆ ಯಾವಾಗ?",
+      "events": [
+        "pending"
+      ],
+      "locale": "kn"
+    }
+  ],
+  [
+    {
+      "query": "Yara Fenn avara property status enu please",
+      "clients": [
+        "aa"
+      ],
+      "locale": "kn"
+    }
+  ],
+  [
+    {
+      "query": "Olin Jai के साथ अगली बैठक कब है?",
+      "events": [
+        "pending"
+      ],
+      "locale": "hi"
+    }
+  ],
+  [
+    {
+      "query": "Aaj kitni meetings hain?",
+      "kind": [
+        "calendar"
+      ],
+      "events": [],
+      "contains": "0",
+      "locale": "hi"
+    }
+  ]
+]

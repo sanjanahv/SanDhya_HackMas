@@ -40,6 +40,7 @@ def normalize(raw, people, preferred='en'):
     q=unicodedata.normalize('NFKC',raw).casefold().replace('’',"'")
     q=re.sub(r"'s\b",'',q).replace("haven't","have not").replace("hasn't","has not").replace("don't","do not")
     q=re.sub(r"[,?!.;]+"," ",q)
+    q=re.sub(r'^(?:(?:please|kindly) )?(?:(?:could|would|can) you (?:please )?)?(?:pull up|bring up|look up|fetch|retrieve|open|display) (?=.+ (?:status|profile|details|properties|plots|sites)$)','',q)
     words=q.split()
     protected={t for c in people for t in c['name'].lower().split()}
     lang='kn' if re.search('[\u0c80-\u0cff]',q) else 'hi' if re.search('[\u0900-\u097f]',q) else preferred
@@ -66,7 +67,7 @@ def normalize(raw, people, preferred='en'):
         out.append(word)
     q=' '.join(' '.join(out).split())
     # Map plural domain nouns while preserving names and exact property identifiers.
-    aliases={'prospects':'clients','customers':'clients','listings':'properties','parcels':'properties','parcel':'property'}
+    aliases={'leads':'clients','prospects':'clients','customers':'clients','listings':'properties','parcels':'properties','parcel':'property'}
     q=' '.join(aliases.get(w,w) if w not in protected else w for w in q.split())
     q=re.sub(r'\bon (?:the )?market\b','available',q)
     q=re.sub(r'\b(?:zero|0) (?:appointments|meetings)\b','no meetings',q)

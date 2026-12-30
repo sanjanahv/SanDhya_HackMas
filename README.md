@@ -1,5 +1,19 @@
 # FlowFiles Real Estate
 
+## V3.0 Phase 2
+
+Read the [implementation report](docs/PHASE2.md), [architecture and cloud controls](docs/NLP_ARCHITECTURE.md),
+[benchmark results and reproduction steps](docs/NLP_BENCHMARKS.md) and [checkpoint log](PHASE2_PROGRESS.md).
+
+The assistant queries current records with scoped memory, spelling suggestions, date windows, property comparisons
+and evidence. Conversation history is temporary. Use Clear conversation to reset it. Meeting proposals are local
+and expire in five minutes. Review the client, site and time before pressing Confirm. Edit and Cancel do not save a meeting.
+Other calendars and messages are never updated by this decision endpoint.
+
+The default cloud request limit remains zero. Language, vision and voice are separate opt-ins.
+A supervised demonstration is recommended. The current evaluation uses synthetic and agent-authored data.
+See the benchmark report for initial failures and follow-up retests.
+
 ## V3.0 Phase 1
 
 Read the [implementation and benchmark report](docs/PHASE1.md) and [checkpoint log](PHASE1_PROGRESS.md).
@@ -159,7 +173,7 @@ The first updated startup installs SQLite triggers. They track changes going for
 
 ### Optional OpenAI features
 
-Use the server .env file beside server.py. Add OPENAI_API_KEY locally, restart and enable the desired settings in Profile. See .env.example for model overrides. Keep the secret out of frontend code. This demo has no backend login enforcement. Keep the server on loopback. Only enable these settings for authorized data. Requests may incur charges.
+Use the server .env file beside server.py. Only with authorization, configure the server key and a positive FLOW_CLOUD_DAILY_CALLS ceiling locally, restart and enable the desired settings in Profile. See .env.example for model overrides. Keep the secret out of frontend code. This demo has no backend login enforcement. Keep the server on loopback. Only enable these settings for authorized data. Requests may incur charges.
 
 - Language routing sends question text. The model selects a read-only function. The server checks names and dates and uses local records for answers. Calendar changes still require review. The local MiniLM classifier and record rules work without an OpenAI key.
 - Visual review sends the question and up to eight locally ranked photos as resized images. Visible text and watermarks remain visible. The model may return zero matches. A photo outside this shortlist can be missed. CLIP similarity, DETR labels and landmark notes remain available locally.

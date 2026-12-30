@@ -207,7 +207,7 @@ def report(q,s,span,scope=None):
             rows=sorted(rows,key=lambda t:parse_iso(t['soldAt']),reverse=True)[:1]
         else:rows=[t for t in rows if not t.get('client')]
         return reply(f'{len(rows)} linked properties. Undated sales cannot establish chronology.',sites=[r['id'] for r in rows])
-    if has('clients?|buyers?|people|customers?|who') and has('not been contacted|not contacted|no contact|have not had|no (?:future|upcoming|scheduled)|no meetings|without meetings|more than|at least|fewer than|multiple|interested in properties|remain interested|names? contain|waiting longest|attended|rejected .*interested|had .*meeting'):
+    if has('clients?|buyers?|people|customers?|who') and has('not been contacted|not contacted|no contact|have not had|no (?:future|upcoming|scheduled)|no meetings|without (?:upcoming |scheduled |future )?(?:meetings|appointments|visits)|more than|at least|fewer than|multiple|interested in properties|remain interested|names? contain|waiting longest|attended|rejected .*interested|had .*meeting'):
         if has('or|phone|address|email|price|cost|location|revenue|with photos?|near|except|excluding|group by'):
             return reply('The additional relationship filter is unsupported. Please separate the conditions.','clarify')
         if has('not been contacted|no contact|have not had') and has(r'\d+') and not span:
@@ -230,8 +230,8 @@ def report(q,s,span,scope=None):
             if has('interested|multiple') and len(open_ids)<(2 if has('multiple') else 1):continue
             if has('rejected') and 'Rejected' not in links.values():continue
             if has('not confirmed|no confirmed|have not confirmed') and 'Confirmed' in links.values():continue
-            if has('no (future|upcoming|scheduled)') and any(not e.get('completed') and parse_iso(e['time'])>=now for e in ev):continue
-            if has('no meetings|without meetings'):
+            if has('(?:no|without) (future|upcoming|scheduled)') and any(not e.get('completed') and parse_iso(e['time'])>=now for e in ev):continue
+            if has('no meetings|without (?:meetings|appointments|visits)'):
                 if span and any(span.contains(e['time']) for e in ev):continue
                 if not span and ev:continue
             if (contact or has('have not had')) and completed:continue
