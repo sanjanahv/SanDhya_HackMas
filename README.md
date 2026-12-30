@@ -1,5 +1,11 @@
 # FlowFiles Real Estate
 
+## V3.0 Phase 3 voice assistant
+
+Open the sliders beside search to choose the microphone language and optional AI-generated answers. Speak, review a transcript and send it through the existing assistant. Alt+V starts a turn or interrupts speech. Esc stops voice. Start conversation explicitly enables automatic turns. Keep manual review for names and identifiers.
+
+See the [Phase 3 report](docs/PHASE3.md), [setup and rollback](docs/VOICE_SETUP.md), [architecture](docs/VOICE_ARCHITECTURE.md), [measured results](docs/VOICE_BENCHMARKS.md) and [checkpoint log](PHASE3_PROGRESS.md). The local model is optional and installed separately. Synthetic speech results do not establish human microphone or native-language accuracy.
+
 ## V3.0 Phase 2
 
 Read the [implementation report](docs/PHASE2.md), [architecture and cloud controls](docs/NLP_ARCHITECTURE.md),

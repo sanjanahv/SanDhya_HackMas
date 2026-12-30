@@ -2,7 +2,7 @@
 
 ## What was measured
 
-These are local development measurements on Windows with a Ryzen 5 5500U, 12 logical processors, about 16.46 GB of physical memory and 2.46 GB available during the initial survey. D had about 140.55 GB free. Inference used CPU int8 with up to four threads. The ASR assets occupy 147,882,941 bytes. Five pre-existing model weights total 282,897,703 bytes. The frontend distribution occupies 586,188 bytes. No GPU benchmark or total system memory peak was taken.
+These are local development measurements on Windows with a Ryzen 5 5500U, 12 logical processors, about 16.46 GB of physical memory and 2.46 GB available during the initial survey. D had about 140.55 GB free. Inference used CPU int8 with up to four threads. The ASR assets occupy 147,882,941 bytes. Five pre-existing model weights total 282,897,703 bytes. The voice-only distribution occupied 586,188 bytes. The integrated build with the upstream dashboard occupies 631,401 bytes. No GPU benchmark or total system memory peak was taken.
 
 The fixture contains all 60 requested prompts and eight additional authored prompts. Ten short controls use the client command grammar. Text checks ran in an isolated in-memory database with a pinned Bengaluru clock. The record-level rubric scores 40 of 68 prompts, including counts, links, IDs, date-based event membership, missing clients and safe refusals. All 40 passed on clean text. Unscored prompts include conversational follow-ups and safety requests. The script checks zero writes across the suite. This is not a 68/68 correctness claim.
 
@@ -30,7 +30,7 @@ WER and CER use summed Levenshtein distances over normalized words or characters
 
 ## Timing
 
-Ten warm browser turns used the same roughly 3.5-second locally generated query injected as a MediaStream. The production worklet, VAD, partial and final local inference, assistant, Piper and audio player ran in Chrome. No screenshot delay was added to this profile. P95 is the nearest rank, hence the maximum of ten. Times are milliseconds. Component medians need not add up.
+Before the upstream calendar and workspace integration, ten warm browser turns used the same roughly 3.5-second locally generated query injected as a MediaStream. The production worklet, VAD, partial and final local inference, assistant, Piper and audio player ran in Chrome. No screenshot delay was added to this profile. P95 is the nearest rank, hence the maximum of ten. Times are milliseconds. Component medians need not add up.
 
 | Operation | Median | p95 |
 | --- | ---: | ---: |
@@ -72,7 +72,7 @@ node scripts/phase3_render.mjs --profile
 node scripts/phase3_render.mjs
 ```
 
-Run `python scripts/voice_movie.py` with the disposable `tmp/voice-ui-...` path printed by the final browser run. This encodes the timestamped real screen captures and synchronizes the generated question and Piper answer. The demo uses software audio input, an explicitly edited final transcript and a 760 ms wait in the test harness for the Thinking screenshot. Its timing is excluded from performance results. Network-browser, Indic and proposal UI scenarios use controlled browser transcripts. The generated images, MP4, model files, profiles and evaluation JSON stay local and are ignored by Git.
+Run `python scripts/voice_movie.py` with the disposable `tmp/voice-ui-...` path printed by the final browser run. This encodes the timestamped real screen captures and synchronizes the generated question and Piper answer. The demo uses software audio input, an explicitly edited final transcript and a 760 ms wait in the test harness for the Thinking screenshot. Its timing is excluded from performance results. Network-browser, Indic and proposal UI scenarios use controlled browser transcripts. The final integrated browser run also exercises the assistant sidebar and saved a sixteenth screen. The generated images, MP4, model files, profiles and evaluation JSON stay local and are ignored by Git.
 
 `--rescore` reuses matching synthetic outputs in `tmp`. For authorized field evaluation use `--manifest` with a private D-drive JSON array. Each row needs a relative mono PCM16 WAV file, query, pseudonymous speaker group, language, explicit consent flag, dev or heldout split and optional locale, tags and expected record fields. Example schema below uses placeholders. Place the manifest and audio under ignored private storage and never use client identities as speaker IDs.
 
