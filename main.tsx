@@ -3,14 +3,14 @@ import {calendarConnection} from './api';
 import {
   AssistantSettings,
   options,
-  recordQuestion,
   resetOptions,
 } from "./AssistantSettings";
 import { Conversation } from "./Conversation";
 import {CalendarTools} from "./CalendarTools";
 import "./calendar-tools.css";
 import { checkAnswer } from "./checkAnswer";
-import { Waveform } from "./Waveform";
+import { useVoiceSession } from "./useVoiceSession";
+import { VoiceAssistant } from "./VoiceAssistant";
 import React, { useEffect, useState } from "react";
 import { Evidence, PhotoView } from "./PhotoEvidence";
 import { useModalFocus } from './useModalFocus';
@@ -47,7 +47,7 @@ import { api, media, date, fmt, hour, colors, connect, sync } from "./api";
 import "./style.css";
 import { AskBar, PhotoDock } from "./Workspace";
 import "./workspace.css";
-import { Answer, Stage, hush } from "./Answer";
+import { Answer, Stage } from "./Answer";
 import { googleWindow } from "./api";
 const logo = (
   <div className="logo">
@@ -78,14 +78,6 @@ const Dashboard=React.lazy(()=>import('./Dashboard'));
 function App() {
   const [rail,setRail]=useState(false);
   const [inspect,setInspect]=useState(false);
-
-  const [listener, setListener] = useState<any>(null);
-  useEffect(
-    () => () => {
-      listener?.abort?.();
-    },
-    [listener],
-  );
   const [d, data] = useState<any>(),
     [user, login] = useState(localStorage.flow || ""),
     [tab, go] = useState("Map"),
@@ -109,6 +101,14 @@ function App() {
   const searchSequence = React.useRef(0);
   const [turns, logTurns] = useState<{query:string,text:string}[]>([]);
   const thread = React.useRef(crypto.randomUUID().replaceAll("-", ""));
+  const searchAbort=React.useRef<AbortController>(null);
+  const v=useVoiceSession({
+    enabled:!!d && (user || d.deploymentMode==="production") && (!modal || ["FlowFiles answer","Search results"].includes(modal)),
+    ask:text=>search({preventDefault(){}},text,true),
+    cancel:()=>{searchAbort.current?.abort();searchSequence.current++;busy("")},
+    type:value=>{finishClose();type(value);requestAnimationFrame(()=>document.getElementById("query")?.focus())},
+    clear:()=>{finishClose();clearConversation()}
+  });
   function clearConversation() {
     const previous = thread.current;
     thread.current = crypto.randomUUID().replaceAll("-", "");
@@ -119,7 +119,7 @@ function App() {
     busy("");
     hits(null);
     type("");
-    hush();
+    v.forget();
     void api("forget", {thread:previous}).catch(() => note("Tab cleared. Server session expires after inactivity."));
   }
   const modalRef = React.useRef(modal);
@@ -136,6 +136,7 @@ function App() {
   const dismissal = React.useRef<number>(undefined);
   const [closing, setClosing] = useState(false);
   function open(m, r: any = {}) {
+    if(!["FlowFiles answer","Search results"].includes(m))v.close();
     setInspect(false);
     window.clearTimeout(dismissal.current);
     setClosing(false);
@@ -154,7 +155,7 @@ function App() {
     setClosing(false);
   }
   function close() {
-    hush();
+    v.close();
     note("");
     if (
       !document.querySelector(".shade") ||
@@ -349,7 +350,7 @@ function App() {
     );
   }
 
-  async function search(e, query = q) {
+  async function search(e, query = q, fromVoice = false) {
     e.preventDefault();
     if (!query.trim()) {
       hits(null);
@@ -357,16 +358,18 @@ function App() {
     }
     if (modal === "FlowFiles answer" || modal === "Search results")
       finishClose();
+    v.begin(fromVoice);
+    searchAbort.current?.abort();
+    const controller=searchAbort.current=new AbortController();
     const seq = ++searchSequence.current;
-    const session = {...context, thread:thread.current};
+    const session = {...context, thread:thread.current, voice:fromVoice, responseLanguage:fromVoice?v.o.reply:"auto"};
     busy("Checking records…");
-    hush();
     type(query);
     try {
       let a = checkAnswer(
         query,
         d,
-        await api("ask", { q: query, context:session, cloud: options() }),
+        await api("ask", { q: query, context:session, cloud: options() },controller.signal),
       );
       if (seq !== searchSequence.current) return;
       if (
@@ -375,6 +378,7 @@ function App() {
       ) {
         try {
           const google = await googleWindow(d);
+          if(seq!==searchSequence.current)return;
           a = checkAnswer(
             query,
             d,
@@ -383,7 +387,7 @@ function App() {
               context:session,
               google,
               cloud: a.engine?.startsWith("OpenAI") ? { language: true } : {},
-            }),
+            },controller.signal),
           );
         } catch {
           a.warning =
@@ -430,11 +434,12 @@ function App() {
       if (a.cloudStatus && d.cloudStatus !== a.cloudStatus) data(current => ({...current, cloudStatus:a.cloudStatus}));
       logTurns(old => [...old.slice(-19), {query, text:a.text}]);
       setAnswer(a);
+      v.result(a);
       hits(a.kind === "visual" ? a.photos : null);
-      go("Map");
+      go(rail && a.kind!=="visual" ? "Calendar" : "Map");
       if (!rail || a.kind==="visual") open(a.kind === "visual" ? "Search results" : "FlowFiles answer");
     } catch (e) {
-      if (seq === searchSequence.current) note(e.message);
+      if (seq === searchSequence.current) { v.stop("Idle"); if(fromVoice)v.error("Could not retrieve records. Please retry."); else note(e.message); }
     } finally {
       if (seq === searchSequence.current) busy("");
     }
@@ -447,8 +452,10 @@ function App() {
       open({meetings:"Edit meeting",photos:"Photograph",clients:"Client profile"}[kind],row);
     }
     async function decide(decision) {
+      v.forget();
       const current = thread.current;
       const token = answer.preview.token;
+      const decisionSeq=searchSequence.current;
       let text;
       try {
         const result = await api("decision", {thread:current, token, decision});
@@ -458,6 +465,8 @@ function App() {
         text = error.message + " Check the calendar before preparing another preview.";
       }
       if (current !== thread.current) return;
+      if(answer?.preview?.token===token && searchSequence.current===decisionSeq)
+        v.sync({...answer,preview:null,text});
       setAnswer(a => a?.preview?.token === token ? {...a, preview:null, text} : a);
       logTurns(old => [...old.slice(-19), {query:decision, text}]);
     }
@@ -467,45 +476,6 @@ function App() {
       decide={decide} inspect={inspect} photo={id => inspect("photos",id)} disabled={!!pending}/>;
   }
 
-  function voice() {
-    if (listener) {
-      listener.stop();
-      return;
-    }
-    hush();
-    if (d.cloudReady && options().voice)
-      return void recordQuestion(
-        setListener,
-        (text) => search({ preventDefault() {} }, text),
-        note,
-        busy,
-      );
-    const Rec =
-      (window as any).SpeechRecognition ||
-      (window as any).webkitSpeechRecognition;
-    if (!Rec)
-      return note("Voice unavailable. Try Chrome with microphone access.");
-    let r = new Rec();
-    r.lang = "en-IN";
-    r.interimResults = true;
-    r.onstart = () => setListener(r);
-    r.onresult = (e) => {
-      type(e.results[0][0].transcript);
-
-      if (e.results[0].isFinal)
-        search({ preventDefault() {} }, e.results[0][0].transcript);
-    };
-    r.onerror = (e) => note("Voice input: " + e.error);
-    r.onend = () => {
-      setListener(null);
-      document.querySelector<HTMLInputElement>("#query")?.focus();
-    };
-    try {
-      r.start();
-    } catch {
-      note("Voice unavailable. Type your question instead.");
-    }
-  }
   function pictures(a) {
     return (
       <div className="grid">
@@ -1146,7 +1116,7 @@ function App() {
         return (
           <>
             <div className="asked">{answer.query}</div>
-            <Answer
+            <Answer v={v} data={d}
               {...{
                 a: answer,
                 open,
@@ -1166,7 +1136,7 @@ function App() {
           <>
             <h3>“{answer?.query || q}”</h3>
             {answer && (
-              <Answer
+              <Answer v={v} data={d}
                 {...{
                   a: answer,
                   open,
@@ -1327,14 +1297,15 @@ function App() {
         <AskBar
           {...{
             q,
-            type,
+            type:value=>{v.close();type(value)},
             results,
-            voice,
+            voice:v.listen,
+            settings:v.panel,
             search,
             clients,
             modal,
             pending,
-            listener,
+            listener:v.visible,
           }}
           clear={() => {
             clearConversation();
@@ -1414,7 +1385,7 @@ function App() {
           {!clientList.length && <p>No matching clients</p>}
         </aside>
         <div className="center">
-          <WorkspaceControls open={open} toggle={()=>{setRail(!rail);go(rail?'Map':'Calendar')}}/>
+          <WorkspaceControls open={open} toggle={()=>{v.close();setRail(!rail);go(rail?'Map':'Calendar')}}/>
           <SiteMap
             highlighted={preview || matches?.map((m) => m.id).join(",") || ""}
             clients={clients}
@@ -1440,11 +1411,11 @@ function App() {
         </div>
         <aside className={"right " + (tab === "Calendar" ? "visible" : "")}>
           {rail?<section className="assistantPanel" style={{position:"relative"}} aria-busy={!!pending}>
-            <button onClick={()=>setRail(false)}>Return to calendar</button>
+            <button onClick={()=>{v.close();setRail(false)}}>Return to calendar</button>
             <h2>Assistant</h2>
-            <form onSubmit={e=>search(e)}><input aria-label="Ask about your records" value={q} onChange={e=>type(e.target.value)}/><button disabled={!!pending}>Ask</button><button type="button" onClick={voice} aria-label="Microphone"><Mic/></button></form>
+            <form onSubmit={e=>search(e)}><input aria-label="Ask about your records" value={q} onChange={e=>{v.close();type(e.target.value)}}/><button disabled={!!pending}>Ask</button><button type="button" onClick={v.listen} aria-label="Microphone"><Mic/></button></form>
             <p role="status">{pending||(!answer?'Ask about properties, clients or appointments.':'')}</p>
-            {answer&&<Answer {...{a:answer,open,select,client,clientRow,site,choose,search,go}}>{conversation()}</Answer>}
+            {answer && !modal && <Answer v={v} data={d} {...{a:answer,open,select,client,clientRow,site,choose,search,go}}>{conversation()}</Answer>}
           </section>:null}
           <div style={{display:rail?"none":"contents"}}>
           <div className="row">
@@ -1558,7 +1529,7 @@ function App() {
           <button
             key={k}
             className={tab === k ? "active" : ""}
-            onClick={() => {if(k==="Calendar")setRail(false);go(k)}}
+            onClick={() => {v.close();if(rail)setRail(false);go(k)}}
           >
             <I />
             {k}
@@ -1631,15 +1602,7 @@ function App() {
           </article>
         </div>
       )}
-      {listener && (
-        <div className="listener" role="status">
-          <strong>Listening</strong>
-          <Waveform mic />
-          <button type="button" onClick={voice}>
-            Stop
-          </button>
-        </div>
-      )}
+      {!modal && !(rail && answer) && v.visible && <VoiceAssistant v={v} data={d}/>}
       {(pending || msg) && (
           <button className="toast" role="status" aria-live="polite" onClick={() => note("")}>
           {pending && <span className="ff-skeleton" />} {pending || msg} <X />

@@ -19,7 +19,7 @@ import business_api
 app.include_router(business_api.router)
 from security import AccessMiddleware
 app.add_middleware(AccessMiddleware)
-app.add_middleware(CORSMiddleware,allow_origins=['https://localhost','capacitor://localhost'],allow_methods=['GET','POST'],allow_headers=['Content-Type'])
+app.add_middleware(CORSMiddleware,allow_origins=['https://localhost','capacitor://localhost'],allow_methods=['GET','POST'],allow_headers=['Content-Type','X-Flow-Voice-Consent'])
 import jobs
 pool,tasks=jobs.pool,jobs.tasks
 with lock,db:
@@ -343,6 +343,8 @@ def rank_photos(q,allowed=None,use_notes=True,all_scores=False,legacy=False):
  return [dict(id=photos[i][0]['id'],score=round(float(rank[i]),3),accepted=False,evidence=dict(image=round(float(image_scores[i].mean()),3),manualNotes=bool(use_notes and photos[i][0].get('landmark')),relationshipVerified=False),indexVersion=photos[i][0].get('indexVersion','legacy')) for i in np.argsort(-rank)[:None if all_scores else 12] if all_scores or rank[i]>=max(rank)-.045]
 from questions import answer
 from speech import speak as local_speak
+from voice_service import router as voice_router
+app.include_router(voice_router)
 import assistant_engine,openai_tools
 from fastapi.responses import Response
 
@@ -422,6 +424,7 @@ def ask(body:dict):
   s['meetings']=[e for e in s['meetings'] if not e.get('googleId') or e.get('calendarId','primary')!=google.get('calendarId','primary') or (not google['from']<=e['time'][:10]<=google['until'] and not any(g.get('googleId')==e['googleId'] for g in google['events']))]+google['events']
   s['googleLive']=True
  ctx=body.get('context') or {}
+ if type(ctx.get('voice',False)) is not bool or ctx.get('responseLanguage','auto') not in ('auto','en','kn','hi'):raise HTTPException(422,'Invalid voice settings')
  if any(k in ctx and not isinstance(ctx[k],str) for k in ('id','site','photo','thread')):raise HTTPException(422,'Invalid reference')
  if 'visualIds' in ctx and (not isinstance(ctx['visualIds'],list) or len(ctx['visualIds'])>100 or any(not isinstance(x,str) for x in ctx['visualIds'])):raise HTTPException(422,'Invalid photo references')
  if re.search(r'\b(?:reserv\w*|histor\w*|previously)\b',query,re.I):

@@ -1,0 +1,78 @@
+.vx {
+  font: 500 13px/1.4 "Segoe UI", sans-serif;
+  color: #123341;
+  text-align: left;
+  display: grid;
+  gap: 11px;
+  min-width: 0;
+  grid-template-columns: minmax(0,1fr);
+  accent-color: #087568;
+}
+.vx.vxDock {
+  position: fixed;
+  top: 82px;
+  right: max(14px,calc((100vw - 500px) / 2));
+  width: min(500px,calc(100vw - 28px));
+  z-index: 1600;
+  max-height: calc(100dvh - 98px);
+  overflow: auto;
+  padding: 19px;
+  border-radius: 20px;
+  border: 1px solid #d5e7e5;
+  box-shadow: 0 14px 50px #102f4240;
+  background: white;
+}
+.vxInline { margin-top: 14px; border-top: 1px solid #b3dcd8; padding-top: 12px }
+.vx .vxRow, .vxTitle { display:flex; gap:6px; flex-wrap:wrap; align-items:center }
+.vx .vxTitle { margin-right:auto; gap:10px; flex-wrap:nowrap }
+.vx .vxTitle>svg { background:#d5f5ed; color:#086f63; padding:7px; width:35px; height:35px; border-radius:12px }
+.vx strong { font-size:14px }
+.vx small {display:block; color:#42616a; font-size:12px; line-height:1.45; margin:0; overflow-wrap:anywhere}
+.vx.vx button {
+  display:inline-flex; align-items:center; justify-content:center; gap:5px;
+  background:#fff; border:1px solid #c8dbdf; color:#153944; padding:7px 10px; min-height:35px;
+  font:600 12px "Segoe UI", sans-serif; margin:0; border-radius:10px; width:auto; height:auto;
+}
+.vx.vx button:hover, .vx.vx button[aria-expanded=true], .vx.vx button[aria-pressed=true] {background:#def8f1; color:#075b52}
+.vx.vx button.vxGo { background:#086f64; border-color:#086f64; color:white }
+.vx.vx button.vxGo:hover { background:#035950 }
+.vx button svg {width:16px; height:16px}
+.vx :focus-visible { outline:3px solid #1ca78a; outline-offset:2px }
+.vx .listener { position:static; width:100%; transform:none; padding:10px; flex-wrap:nowrap; box-shadow:none; gap:8px; margin:0; z-index:auto }
+.vx .listener strong { white-space:nowrap; font-size:12px }
+.vx .listener .wave { color:#8cebd3; min-width:55px }
+.vx .listener strong:before { animation:vxPulse 1.6s ease-in-out infinite }
+@keyframes vxPulse { 50% { opacity:.45 } }
+.vx .vxWords {padding:12px 14px; border-radius:12px; background:#eff7f6; border:1px solid #c7e1dc}
+.vx .vxWords p {color:#254451; font:italic 500 16px/1.5 "Segoe UI",sans-serif; margin:3px 0 0;overflow-wrap:anywhere}
+.vx mark {background:#b8efdf;color:#064d49;border-radius:4px}
+.vx .vxSettings {border-top:1px solid #d4e3e4;padding-top:12px;display:grid;gap:10px;min-width:0;grid-template-columns:minmax(0,1fr)}
+.vx .vxPair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.vx .vxSettings label {color:#254451;display:flex; flex-wrap:wrap; align-items:center; font-size:12px; font-weight:600; margin:0; gap:5px; min-width:0}
+.vx .vxSettings select, .vx textarea {width:100%;font:500 13px "Segoe UI",sans-serif;min-width:0;padding:9px;background:white;color:#123341;border:1px solid #c0d6da;border-radius:9px}
+.vx .vxSettings input[type=range] {padding:0;width:100%;height:32px}
+.vx .vxSettings input[type=checkbox] {margin:0 3px 0 0;width:16px;height:16px}
+.vx .vxSettings summary {cursor:pointer;color:#087568;font-weight:600}
+.vx .vxSettings details>* {margin-block:6px}
+.vx textarea {margin-block:8px;resize:vertical}
+@media(max-width:600px){
+  .vx.vxDock {top:auto;bottom:10px;max-height:calc(100dvh - 94px);right:8px;width:calc(100vw - 16px);padding:14px}
+  .vx .vxTitle>svg{display:none}
+  .vx.vx button {min-height:39px;padding-inline:9px}
+  .vx .vxHead {gap:4px}
+  .vx textarea {font-size:16px}
+  .vx .vxPair {gap:8px}
+  .vx .vxSettings label:has(input[type=checkbox]) {display:grid;grid-template-columns:18px 1fr}
+}
+@media(prefers-reduced-motion:reduce){
+  .vx .wave i, .vx .listener strong:before {transition:none; animation:none}
+}
+
+[data-theme=dark] .vx.vxDock, [data-theme=dark] .vx.vx .vxWords,
+[data-theme=dark] .vx.vx button, [data-theme=dark] .vx .vxSettings select,
+[data-theme=dark] .vx textarea {background:#103541!important;color:#efffff!important;border-color:#41737b!important}
+[data-theme=dark] .vx.vx button.vxGo,[data-theme=dark] .vx.vx button:hover {background:#076b61!important}
+[data-theme=dark] .vx.vx .wave > div {color:#65ddc9}
+.assistantPanel .vx .vxTitle>svg {display:none}
+.assistantPanel .vx.vx button {padding-inline:7px}
+.assistantPanel .vx .vxPair {grid-template-columns:1fr}

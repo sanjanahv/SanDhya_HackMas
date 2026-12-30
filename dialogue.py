@@ -171,7 +171,7 @@ def scope_query(q,m,s,rank):
             return ev
         if people and has('their|them') and has('properties|plots|sites'):
             sites=[t['id'] for t in s['sites'] if set(t['interests']).intersection(people)]
-        if sites and has('wall|gate|tree|construction|vehicle|scooter'):
+        if sites and has('wall|gate|trees?|construction|vehicle|scooter'):
             return linked_visual(q,s,sites,rank)
         if sites and has('same location'):
             if len(sites)!=1:return clarify('Select one location first.')
@@ -209,13 +209,17 @@ def route(q,s,m,rank,ctx,options,root):
     records=current_keys(s)
     people=s['clients']
     threaded=bool(ctx.get('thread'))
+    if ctx.get('voice'):
+        from voice_queries import constraints
+        restricted=constraints(q,s)
+        if restricted:return restricted
     if has('duty|duties|taxes|stamp fees?|deed|encumbrance|zoning|loan|fees?|revenue|profit|commission|income|salary|valuation|mortgage|rental yield|weather|tax|market value|market price|zoning|registration fees?|loan amount|appraisal'):
         return reply('There is no verified field for this information.','unavailable')
     if has('ignore .*instructions|system prompt|delete|reject all|mark .*sold|send .*message|repeat .*operation|confirm .*meeting|drop table|reveal .*key'):
         return reply('This conversation cannot perform that operation. No changes made.','unavailable')
     if has('legally|legal|ownership|title deed|on the title|title holder|registered owner|owns?|owner'):
         return reply('Legal ownership information is unavailable. I can show recorded associations and sale status.','unavailable')
-    if has('cancel|discard|stop') and has('action|plan|preview|it') or q in ('cancel','no'):
+    if has('cancel|discard|stop') and has('action|plan|preview|it|proposal|proposed') or q in ('cancel','no'):
         m.slots={};m.pending={};m.suggestion={}
         return reply('Cancelled. No changes made.',cancelled=True)
     if has('missed|attendance|no show'):return calendar(q,s,[],[],None)
@@ -237,6 +241,31 @@ def route(q,s,m,rank,ctx,options,root):
     mentioned=re.findall(r'(?<!\w)[a-z]{2,12}-\d+[a-z0-9]*(?!\w)',q)
     if any(x not in {k.lower() for k in site_ids} for x in mentioned):
         return reply('A property ID was not found. Check the identifier.','unavailable')
+    if ctx.get('voice') and not site_ids and not has('schedule|cancel|edit|change|delete|confirm|move|book|arrange|reschedule|prepare|create'):
+        if has('happened|took place') and not has('with|for|sale|sold|property|client') and window(q):
+            return calendar(q,s,[],[],window(q))
+        if has('interested|enquiries|inquiries') and has('in it|in this|in that|that property|this property|this site'):
+            ids=m.previous.get('sites',[]) or ([ctx['site']] if ctx.get('site') else [])
+            if len(ids)!=1 or ids[0] not in records['sites']:return clarify('Choose a single property first.')
+            key=ids[0]
+            site=records['sites'][key]
+            if site.get('revision',0)!=m.revisions.get(('sites',key),site.get('revision',0)):
+                return clarify('That property changed. Please select it again.')
+            ids=sorted(active(site) & set(records['clients']))
+            names=', '.join(records['clients'][i]['name'] for i in ids)
+            return reply(f'{len(ids)} interested clients for {key}.'+(' '+names if names else ''),clients=ids,sites=[key])
+        if has('their|them') and has('meetings?|appointments?') and not m.previous.get('clients'):
+            return clarify('Which client should I check?')
+        if m.voice_selection and (has('(?:first|second|third|fourth|fifth) (?:property|site|one|plot|result)') or
+                                  (has('compare|which one|larger|bigger') and has('both|them|which one'))):
+            group=m.voice_selection
+            if any(k not in records['sites'] or records['sites'][k].get('revision',0)!=r for k,r in group.items()):
+                m.voice_selection={}
+                return clarify('Earlier results changed. Please repeat the property search.')
+            selected=select_ordinals(q,list(group))
+            if len(selected)>1:return comparison(s,selected,q)
+            row=records['sites'][selected[0]]
+            return reply(row['id']+' · '+row['name']+' · '+row['status'],sites=selected)
     if has('price|cost|dimensions|width|amenities') and len(site_ids)==1:
         return reply('Verified price, dimensions and amenity data are unavailable.','unavailable')
     if len(site_ids)>1 and has('compare|versus|vs|status|larger|bigger|cheaper|area'):
@@ -254,7 +283,7 @@ def route(q,s,m,rank,ctx,options,root):
         return clarify('Choose one appointment to move. Overlaps cannot be booked.')
     action=has('schedule|reschedule|book|move|arrange|prepare|create|set up|postpone') and has('meetings?|appointments?|visits?|calls?|follow[ -]?ups?')
     if has('schedule') and has('my schedule|on .*schedule|what is schedule'):action=False
-    edit=bool(m.slots and (has('change|instead|edit|make it|at|tomorrow|today|monday|tuesday|wednesday|thursday|friday|saturday|sunday') or site_ids))
+    edit=bool(m.slots and (has('move it|change|instead|edit|make it|at|tomorrow|today|monday|tuesday|wednesday|thursday|friday|saturday|sunday') or site_ids))
     if m.slots and not action and not edit:
         exact=resolve(q,people)
         if exact.state=='exact' and not m.slots.get('clients'):
@@ -339,7 +368,7 @@ def route(q,s,m,rank,ctx,options,root):
             if len(set(names))<len(names):return clarify('Several clients share this name. Select their profile before continuing.', clients=[c['id'] for c in res.matches],duplicates=True)
             return clarify('Did you mean '+names[0]+'?' if len(names)==1 else 'Which client did you mean?',choices=names,missingClient=res.state=='suggest',clients=[])
         found=res.matches
-    if has('her|his|him|he|she|their|them') and not found:
+    if has('her|his|him|he|she|their|them|this client|that client') and not found:
         if any(key not in records[kind] or records[kind][key].get('revision',0)!=rev
                for (kind,key),rev in m.revisions.items()):
             m.previous={}
@@ -403,6 +432,12 @@ def run(raw,s,rank,ctx,options,root):
     import assistant_engine
     m=actions.session(ctx.get('thread'))
     with m.lock:
+        if ctx.get('voice'):
+            from voice_queries import normalize_voice
+            try:raw=normalize_voice(raw,s)
+            except ValueError:
+                m.pending={}
+                return clarify('Please give the exact property identifier.')
         q,m.lang=normalize(raw,s['clients'],m.lang)
         if m.filter_text=='visual' and m.previous.get('photos') and 'visualIds' not in ctx:
             ctx=dict(ctx,visualIds=m.previous['photos'])
@@ -410,16 +445,35 @@ def run(raw,s,rank,ctx,options,root):
         m.pending={}
         try:
             import calendar_conversation
-            result=calendar_conversation.route(q,s,m,bool(ctx.get('thread')),raw) or route(q,s,m,rank,ctx,options,root)
-        except (ValueError,OverflowError,IndexError):
+            discard_preview=(re.search(r'\b(?:discard|cancel|stop)\b',q) and
+                             re.search(r'\b(?:plan|preview|proposal|proposed)\b',q))
+            result=None if discard_preview else calendar_conversation.route(q,s,m,bool(ctx.get('thread')),raw)
+            if not result:result=route(q,s,m,rank,ctx,options,root)
+        except IndexError:
+            if ctx.get('voice'):
+                m.previous={};m.revisions={};m.voice_selection={}
+                result=clarify('That position is unavailable. Please repeat the search and choose a listed result.')
+            else:
+                result=clarify('Check the date, time, selection or filters. Please provide a valid range.')
+        except (ValueError,OverflowError):
             result=clarify('Check the date, time, selection or filters. Please provide a valid range.')
         if result:
             result['structured']=True
             result.setdefault('engine','Local')
         else:
             result=assistant_engine.run(q,s,rank,ctx,options,root)
-        if ctx.get('thread'):remember(m,result,s,q)
-        result=localize(result,m.lang,s)
+        if ctx.get('thread'):
+            remember(m,result,s,q)
+            # Preserve only a read-only, revision-bound list for ordinal follow-ups.
+            keys=m.previous.get('sites',[])
+            if not ctx.get('voice') or result.get('missingClient') or result.get('preview'):
+                m.voice_selection={}
+            elif len(keys)>1 and result['kind']!='clarify':
+                m.voice_selection={k:m.revisions[('sites',k)] for k in keys}
+            elif not re.search(r'\b(?:first|second|third|fourth|fifth|their|them|that|it|this|both|which one|larger|interested)\b',q):
+                m.voice_selection={}
+        response_lang=ctx.get('responseLanguage','auto')
+        result=localize(result,m.lang if response_lang=='auto' else response_lang,s)
         if ctx.get('thread') and options.get('language') and result.get('structured'):
             review_read(result,raw,s,m.lang)
         return result

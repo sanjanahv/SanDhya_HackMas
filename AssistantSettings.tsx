@@ -13,61 +13,6 @@ export function resetOptions() {
   sessionStorage.removeItem(key);
 }
 
-export async function recordQuestion(setListener, submit, note, busy) {
-  let stream: MediaStream;
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    const mimeType = ["audio/webm", "audio/mp4", "audio/ogg"].find((x) =>
-      MediaRecorder.isTypeSupported(x),
-    );
-    if (!mimeType) throw Error();
-    const mic = new MediaRecorder(stream, { mimeType });
-    const chunks: Blob[] = [];
-    let cancelled = false;
-    const stop = () => {
-      if (mic.state === "recording") mic.stop();
-      stream.getTracks().forEach((t) => t.stop());
-    };
-    const abort = () => {
-      cancelled = true;
-      stop();
-    };
-    mic.ondataavailable = (e) => chunks.push(e.data);
-    mic.onerror = () => {
-      abort();
-      note("Recording failed. Type your question.");
-    };
-    mic.onstop = async () => {
-      clearTimeout(limit);
-      stop();
-      setListener(null);
-      if (cancelled) return;
-      const form = new FormData();
-      form.append(
-        "file",
-        new Blob(chunks, { type: mimeType }),
-        "question." + mimeType.split("/")[1],
-      );
-      busy("Transcribing…");
-      try {
-        const { text } = await api("transcribe", form);
-        if (!text) throw Error("No speech detected. Please try again.");
-        await submit(text);
-      } catch (e) {
-        note(e.message);
-      } finally {
-        busy("");
-      }
-    };
-    mic.start();
-    const limit = setTimeout(stop, 20000);
-    setListener({ stop, abort });
-  } catch {
-    stream?.getTracks().forEach((t) => t.stop());
-    note("Recording unavailable. Check microphone access or type a question.");
-  }
-}
-
 export function AssistantSettings({ d, data, note }) {
   const [prefs, setPrefs] = useState(options),
     [draft, edit] = useState<any>({}),
@@ -135,7 +80,6 @@ export function AssistantSettings({ d, data, note }) {
             {Object.entries({
               language: "Question routing · question text",
               vision: "Visual review · question and up to 8 photos",
-              voice: "AI voice · recording up to 20 seconds and answer text",
             }).map(([k, label]) => (
               <label key={k}>
                 <input

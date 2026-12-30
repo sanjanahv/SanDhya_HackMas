@@ -29,3 +29,14 @@ dist/
 *.keystore
 credentials*.json
 token.json
+
+# Voice runtime weights, audio and local captures
+/models/voice/
+*.wav
+*.pcm
+*.ogg
+*.mp3
+*.m4a
+*.webm
+*.flac
+*.mp4

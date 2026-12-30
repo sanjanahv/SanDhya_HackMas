@@ -33,6 +33,16 @@ def route(q,s,m,threaded,raw=None):
         span=window(q);start=span.start.date() if span else local_now().date();stop=span.stop.date() if span else start+dt.timedelta(days=1)
         length=re.search(r'\b(\d+)[ -]*(?:minute|min|hour)',q);duration=int(length[1])*(60 if 'hour' in length[0] else 1) if length else 60
         after=re.search(r'\bafter (\d{1,2}) ?(am|pm)\b',q)
+        exact=re.search(r'\bat (\d{1,2})(?::(\d\d))?\s*(am|pm)?\b',q)
+        requested=None
+        if exact:
+            if not length:
+                return dict(kind='clarify',text='How many minutes should I check at that time? Include the date and start time with the duration.')
+            h,minute=int(exact[1]),int(exact[2] or 0)
+            if (not exact[3] and (h<=12 or h>23)) or (exact[3] and not 1<=h<=12) or minute>=60 or minute%15:
+                return dict(kind='clarify',text='Use a quarter-hour start time with AM or PM.')
+            if exact[3]:h=h%12+(12 if exact[3]=='pm' else 0)
+            requested=f'{h:02}:{minute:02}'
         import calendar_api
         p=calendar_api.policy()
         lo=max(p['start'],(int(after[1])%12+(12 if after[2]=='pm' else 0))) if after else p['start']
@@ -42,8 +52,16 @@ def route(q,s,m,threaded,raw=None):
         candidates=[]
         for offset in range(min(7,(stop-start).days or 1)):
             data=insights.availability(events,(start+dt.timedelta(days=offset)).isoformat(),duration,lo,hi,p['buffer'],p['breakStart'],p['breakEnd'],p['weekdays'])
-            candidates.extend(data['slots'][:3])
+            if requested:
+                candidates.extend(slot for slot in data['slots'] if slot['time'][11:16]==requested)
+            else:
+                candidates.extend(data['slots'][:3])
             if candidates:break
+        if requested:
+            stamp=candidates[0]['time'] if candidates else requested
+            detail='is free in the recorded schedule' if candidates else 'has no matching slot in the recorded schedule'
+            return dict(kind='calendar',text=f'{stamp} {detail} for {duration} minutes. Check external commitments first.',
+                        availability=candidates[:1],hasCalendar=True)
         return dict(kind='calendar',text=f'{len(candidates[:3])} suggested {duration}-minute slots within recorded working hours. Refresh external commitments before confirming.',availability=candidates[:3],hasCalendar=True)
     if threaded and 'with ' not in q and re.search(r'\b(move|postpone|defer|reschedule) (?:my |the )?next (?:appointment|meeting|visit)\b',q):
         upcoming=sorted((e for e in s['meetings'] if not e.get('completed') and parse_iso(e['time'])>local_now()),key=lambda e:parse_iso(e['time']))

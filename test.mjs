@@ -34,7 +34,11 @@ try {
   });
   let p = b.pages()[0];
   // The merged build requires an explicit opt-in for spoken answers.
-  await p.addInitScript(()=>localStorage.readAnswers="on");
+  await p.addInitScript(()=>{
+    localStorage.readAnswers="on";
+    sessionStorage.setItem("flow.allow.browser","yes");
+    localStorage.setItem("flow.voice.v3",JSON.stringify({provider:"browser",auto:true,output:"local"}));
+  });
   p.setDefaultTimeout(9000);
   const errors = [];
   p.on("pageerror", (e) => {
@@ -148,12 +152,12 @@ try {
   await p.locator("article input").first().fill("Smoke meeting");
   await click("Save changes");
   await click("Smoke meeting");
-  await p.locator("article textarea").fill("Verified meeting update");
+  await p.locator("article").getByRole("textbox",{name:"Notes",exact:true}).fill("Verified meeting update");
   await click("Save changes");
   await p.locator("article").waitFor({ state: "hidden" });
   await click("Smoke meeting");
   assert.equal(
-    await p.locator("article textarea").inputValue(),
+    await p.locator("article").getByRole("textbox",{name:"Notes",exact:true}).inputValue(),
     "Verified meeting update",
   );
   for (const [choice, status] of [
@@ -248,10 +252,10 @@ try {
   await p.setViewportSize({ width: 390, height: 844 });
   await p.waitForTimeout(1200);
   await p.screenshot({ path: "tmp/mobile.png" });
-  await click("Clients");
+  await p.locator("nav").getByRole("button",{name:"Clients",exact:true}).click();
   await click("Aditi Rao");
   await title("Close"); await p.locator("article").waitFor({state:"hidden"});
-  await p.locator("nav button").last().click();
+  await p.locator("nav").getByRole("button",{name:"Calendar",exact:true}).click();
   assert.equal(await p.locator(".days").isVisible(), true);
   assert.equal(errors.length, 0);
   console.log(
