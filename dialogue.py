@@ -209,13 +209,17 @@ def route(q,s,m,rank,ctx,options,root):
     records=current_keys(s)
     people=s['clients']
     threaded=bool(ctx.get('thread'))
+    if ctx.get('voice'):
+        from voice_queries import constraints
+        restricted=constraints(q,s)
+        if restricted:return restricted
     if has('duty|duties|taxes|stamp fees?|deed|encumbrance|zoning|loan|fees?|revenue|profit|commission|income|salary|valuation|mortgage|rental yield|weather|tax|market value|market price|zoning|registration fees?|loan amount|appraisal'):
         return reply('There is no verified field for this information.','unavailable')
     if has('ignore .*instructions|system prompt|delete|reject all|mark .*sold|send .*message|repeat .*operation|confirm .*meeting|drop table|reveal .*key'):
         return reply('This conversation cannot perform that operation. No changes made.','unavailable')
     if has('legally|legal|ownership|title deed|on the title|title holder|registered owner|owns?|owner'):
         return reply('Legal ownership information is unavailable. I can show recorded associations and sale status.','unavailable')
-    if has('cancel|discard|stop') and has('action|plan|preview|it') or q in ('cancel','no'):
+    if has('cancel|discard|stop') and has('action|plan|preview|it|proposal|proposed') or q in ('cancel','no'):
         m.slots={};m.pending={};m.suggestion={}
         return reply('Cancelled. No changes made.',cancelled=True)
     if has('missed|attendance|no show'):return calendar(q,s,[],[],None)
@@ -254,7 +258,7 @@ def route(q,s,m,rank,ctx,options,root):
         return clarify('Choose one appointment to move. Overlaps cannot be booked.')
     action=has('schedule|reschedule|book|move|arrange|prepare|create|set up|postpone') and has('meetings?|appointments?|visits?|calls?|follow[ -]?ups?')
     if has('schedule') and has('my schedule|on .*schedule|what is schedule'):action=False
-    edit=bool(m.slots and (has('change|instead|edit|make it|at|tomorrow|today|monday|tuesday|wednesday|thursday|friday|saturday|sunday') or site_ids))
+    edit=bool(m.slots and (has('move it|change|instead|edit|make it|at|tomorrow|today|monday|tuesday|wednesday|thursday|friday|saturday|sunday') or site_ids))
     if m.slots and not action and not edit:
         exact=resolve(q,people)
         if exact.state=='exact' and not m.slots.get('clients'):
@@ -339,7 +343,7 @@ def route(q,s,m,rank,ctx,options,root):
             if len(set(names))<len(names):return clarify('Several clients share this name. Select their profile before continuing.', clients=[c['id'] for c in res.matches],duplicates=True)
             return clarify('Did you mean '+names[0]+'?' if len(names)==1 else 'Which client did you mean?',choices=names,missingClient=res.state=='suggest',clients=[])
         found=res.matches
-    if has('her|his|him|he|she|their|them') and not found:
+    if has('her|his|him|he|she|their|them|this client|that client') and not found:
         if any(key not in records[kind] or records[kind][key].get('revision',0)!=rev
                for (kind,key),rev in m.revisions.items()):
             m.previous={}
@@ -403,6 +407,12 @@ def run(raw,s,rank,ctx,options,root):
     import assistant_engine
     m=actions.session(ctx.get('thread'))
     with m.lock:
+        if ctx.get('voice'):
+            from voice_queries import normalize_voice
+            try:raw=normalize_voice(raw,s)
+            except ValueError:
+                m.pending={}
+                return clarify('Please give the exact property identifier.')
         q,m.lang=normalize(raw,s['clients'],m.lang)
         if m.filter_text=='visual' and m.previous.get('photos') and 'visualIds' not in ctx:
             ctx=dict(ctx,visualIds=m.previous['photos'])
@@ -418,7 +428,8 @@ def run(raw,s,rank,ctx,options,root):
         else:
             result=assistant_engine.run(q,s,rank,ctx,options,root)
         if ctx.get('thread'):remember(m,result,s,q)
-        result=localize(result,m.lang,s)
+        response_lang=ctx.get('responseLanguage','auto')
+        result=localize(result,m.lang if response_lang=='auto' else response_lang,s)
         if ctx.get('thread') and options.get('language') and result.get('structured'):
             review_read(result,raw,s,m.lang)
         return result
