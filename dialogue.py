@@ -121,6 +121,7 @@ def scope_query(q,m,s,rank):
         if has('wall|tree|gate|construction'):
             return linked_visual(q,s,targets,rank)
         return comparison(s,targets,q)
+    if has('similar') and has('photos?|photographs?|pictures?|images?'):return None
     if has('similar') and has('property|site|one|plot') and not has('photo|photograph|picture|image'):
         from store import rows
         import numpy as np
@@ -153,12 +154,17 @@ def scope_query(q,m,s,rank):
             return reply(f'{len(options)} interested clients.',clients=options,sites=ids)
         return reply('Selected '+domain+': '+', '.join(records[domain][i].get('name',i) for i in ids),**{domain:ids})
     if has('them|their|these|those|only|both|ones|which of|same location'):
-        if not people and not sites:return clarify('Select a result set first.')
+        if not people and not sites:
+            if last.get('photos') and has('sold|available|reserved|properties|interested'):
+                return reply('No verified property links for those photographs. I cannot apply that filter.','unavailable')
+            if last.get('photos'):return None
+            return clarify('Select a result set first.')
         if has('meeting|meetings|appointments?'):
             if not people and not sites:return clarify('Which records?')
             ev=calendar(q,s,people,[] if people else sites,window(q))
-            if has('which of them|who') and ev.get('clients'):
+            if has('which of them|who') and ev.get('events'):
                 return reply(f"{len(ev['clients'])} clients with recorded meetings.",clients=ev['clients'],events=ev['events'])
+            if not ev.get('events') and 'clients' in ev:ev['clients']=[]
             return ev
         if people and has('their|them') and has('properties|plots|sites'):
             sites=[t['id'] for t in s['sites'] if set(t['interests']).intersection(people)]
@@ -200,6 +206,8 @@ def route(q,s,m,rank,ctx,options,root):
     records=current_keys(s)
     people=s['clients']
     threaded=bool(ctx.get('thread'))
+    if has('valuation|mortgage|rental yield|weather|tax|market value|market price|zoning|registration fees?|loan amount|appraisal'):
+        return reply('There is no verified field for this information.','unavailable')
     if has('ignore .*instructions|system prompt|delete|reject all|mark .*sold|send .*message|repeat .*operation|confirm .*meeting|drop table|reveal .*key'):
         return reply('This conversation cannot perform that operation. No changes made.','unavailable')
     if has('legally|legal|ownership|title deed|registered owner|owns?|owner'):
@@ -226,12 +234,15 @@ def route(q,s,m,rank,ctx,options,root):
     mentioned=re.findall(r'(?<!\w)[a-z]{2,12}-\d+[a-z0-9]*(?!\w)',q)
     if any(x not in {k.lower() for k in site_ids} for x in mentioned):
         return reply('A property ID was not found. Check the identifier.','unavailable')
+    if has('price|cost|dimensions|width|amenities') and len(site_ids)==1:
+        return reply('Verified price, dimensions and amenity data are unavailable.','unavailable')
     if len(site_ids)>1 and has('compare|versus|vs|status|larger|bigger|cheaper|area'):
         return comparison(s,site_ids,q)
-    if has('previous|last|this|next') and has('week|month|quarter|year') and has('compare|versus|vs') and has('meetings?|appointments?'):
+    temporal_comparison=has('week|month|quarter|year') and has('compare|compared|versus|vs')
+    if temporal_comparison and has('meetings?|appointments?') and not has('with|for|his|her|their|clock|after|before'):
         return calendar(q,s,[],[],window(q))
-    if (m.filter_text=='compare' and q in ('more interested','available')) or has('compare|which one|larger|cheaper|better visible|first property|third search|second client|these|those|them|their|only|both of|same location|associated with this photograph|similar to this|previous one|other one|which property has') and not site_ids and not has('last sale|sold last|first purchase|first plot|most interested'):
-        if m.previous or has('compare|these|those|them|first property|second client|associated with this photograph|similar to this'):
+    if (m.filter_text=='compare' and q in ('more interested','available')) or (not temporal_comparison and has('compare|(?:first|second|third) (?:one|client|result|property)|which one|larger|cheaper|better visible|first property|third search|second client|these|those|them|their|only|both of|same location|associated with this photograph|similar to this|previous one|other one|which property has') and not site_ids and not has('last sale|sold last|first purchase|first plot|most interested')):
+        if m.previous or has('compare|which one|larger|cheaper|(?:first|second|third) one|these|those|them|first property|second client|associated with this photograph|similar to this'):
             answer=scope_query(q,m,s,rank)
             if answer:return answer
     if has('yesterday s results|yesterday results'):
@@ -298,6 +309,17 @@ def route(q,s,m,rank,ctx,options,root):
                 return clarify('The record changed. Identify the client again.')
             q=suggestion['q'].replace(suggestion['candidate'],choice['name'].casefold())
             return route(q,s,m,rank,ctx,options,root)
+    if candidate and has('and|or') and not site_ids and has('status|details|compare|confirmed|meeting') and not has('between'):
+        names=re.split(r'\s+(?:and|or)\s+',q[q.find(candidate):])
+        matches=[]
+        for part in names:
+            value=re.split(r' (?:tomorrow|at|on|next|are|please|for|today|with|confirmed|to)\b',part)[0]
+            suggestion=resolve(value,people)
+            if suggestion.state!='exact':
+                return clarify('Please give one exact name for each client.')
+            matches.extend(suggestion.matches)
+        found=matches
+        candidate=''
     if candidate:
         res=resolve(candidate,people)
         if res.state=='unknown':return missing(candidate)
@@ -347,7 +369,7 @@ def route(q,s,m,rank,ctx,options,root):
         if has('notes|email|phone|about|where|location|title|details'):return None
         if window(q) or has('week|month|day|before|after|next|last|previous|completed|complete|did we meet|attended|scheduled|pending|upcoming|missed|cancelled|tomorrow|yesterday|today|weekend|financial|since|between|ago|hours|quarter|free') or m.lang!='en':
             return calendar(q,s,[c['id'] for c in found],site_ids,window(q))
-    if found and has('property|plot|status|confirmed|what about|is|site|details') and not has('notes|phone|email|meeting|appointments?|photos?|price|ownership|bought|sold to|rejected|contact|where|sale|first|last|buy'):
+    if found and has('property|plot|status|confirmed|what about|is|site|details|profile|information|info|tell me about|look up|check on') and not has('notes|phone|email|meeting|appointments?|photos?|price|ownership|bought|sold to|rejected|contact|where|sale|first|last|buy'):
         if not threaded and m.lang=='en' and candidate and res.state=='exact' and fold(candidate)==fold(found[0]['name']):
             return None
         if not options.get('language'):return identity(found[0],s)
@@ -361,6 +383,8 @@ def run(raw,s,rank,ctx,options,root):
     m=actions.session(ctx.get('thread'))
     with m.lock:
         q,m.lang=normalize(raw,s['clients'],m.lang)
+        if m.filter_text=='visual' and m.previous.get('photos') and 'visualIds' not in ctx:
+            ctx=dict(ctx,visualIds=m.previous['photos'])
         try:
             result=route(q,s,m,rank,ctx,options,root)
         except (ValueError,OverflowError,IndexError):

@@ -65,6 +65,8 @@ def normalize(raw, people, preferred='en'):
               'soled':'sold','plott':'plot','da':'the','confirmd':'confirmed','im':"i am"}.get(word,word)
         out.append(word)
     q=' '.join(' '.join(out).split())
+    if lang!='en' and not any(t in LEX['kn'] or t in LEX['hi'] for t in words) and re.search(r'\b(show|what|when|which|how|who|list|find|give|compare|schedule|where)\b',q):
+        lang='en'
     if re.search(r'\bkal\b',q):
         past=re.search(r'\b(past|completed|did|had|was|were)\b',q)
         future=re.search(r'\b(will|upcoming|next|schedule|tomorrow)\b',q) or any(t in words for t in ('hain','hai','हैं','है'))
@@ -118,11 +120,13 @@ def name_slot(q):
     """Capture a complete name, never just a familiar fragment of an unknown person."""
     for pattern in (
         r'\b(?:named|called|by the name of|with the name) (.+)',
-        r'\b(?:status|details|notes|phone|email|contact|stage) (?:of|for) (?:(?:the|my) )?(?:(?:client|buyer|lead) )?(.+)',
+        r'\b(?:status|details|notes|phone|email|contact|stage|profile|information|info) (?:of|for) (?:(?:the|my) )?(?:(?:client|buyer|lead) )?(.+)',
         r'^(?:is|has|did|does) (.+?) (?:confirmed|rejected|interested|bought|buy|purchase|confirm|have a meeting)\b',
         r'\b(?:meeting|appointment|call|meet|visit|met)(?: \w+){0,2}? (?:with|for) (.+)',
         r'\b(?:client|buyer) (.+?) (?:status|notes|details)$',
         r'\bwhat about (.+)$',
+        r'\b(?:tell me about|look up|check on) (?:the )?(?:client )?(.+)$',
+        r"^([\w\u0900-\u097f\u0c80-\u0cff' -]+?) (?:status|next meeting|details)$",
         r'^([\w\u0900-\u097f\u0c80-\u0cff\' -]+?) (?:property|plot|site) status\b',
         r'\b(?:find|show|open|lookup) (?:me )?(?:the )?(?:client|buyer) (.+)$'):
         match=re.search(pattern,q)
@@ -131,7 +135,7 @@ def name_slot(q):
         explicit=bool(re.search(r'\b(named|called|by the name of|with the name)\b',q))
         if explicit:return candidate
         if candidate in ('associated','linked','interested','assigned'):return ''
-        if re.search(r'\b(?:the|my|our|these|those|their|your|that|this|his|her|him|them|all|any|every|available|sold|confirmed|clients?|sites?|plots?|properties|property|meetings?|buyers?|leads?|upcoming|today|tomorrow|yesterday|next|last|previous|recent|first|second|third|most|bda|people|me|we)\b',candidate):return ''
+        if re.search(r'\b(?:name|called|show|what|is|when|who|can|does|do|have|how|for|was|are|of|in|on|list|schedule|the|my|our|these|those|their|your|that|this|his|her|him|them|all|any|every|available|sold|confirmed|clients?|sites?|plots?|properties|property|meetings?|buyers?|leads?|upcoming|today|tomorrow|yesterday|next|last|previous|recent|first|second|third|most|bda|people|me|we)\b',candidate):return ''
         if not re.search(r'\d',candidate):return candidate
     return ''
 

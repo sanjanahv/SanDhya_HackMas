@@ -6,7 +6,7 @@ import re
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 from app_clock import local_now
-from nlp_time import window,parse_iso,clock,Span
+from nlp_time import window,parse_iso,clock,MONTH
 
 class ReadPlan(BaseModel):
     model_config=ConfigDict(extra='forbid',strict=True, frozen=True)
@@ -98,6 +98,7 @@ def status_filter(q,s):
     if re.search(r'\b(meetings?|appointments?|recently|week|month|day|confirmed purchase)\b',q):return
     phrase=re.sub(r'\b(show|give|find|display|list|me|the|only|ones?|who|which|all|properties|sites|clients|plots|buyers|customers|are|that|with|a|status|stage|of|at|have|how|many|count|total|number|please|parcels|is)\b',' ',q)
     phrase=re.sub(r'\b(?:except|without)\b',' not ',phrase).strip()
+    phrase=re.sub(r'\b(available|sold|reserved|confirmed|rejected|enquiry|new|closed)\s+not\b',r'\1 and not',phrase)
     plan=ReadPlan(domain=domain,expression=phrase)
     try:rows=filtered(s[domain],plan)
     except ValueError:return reply('I could not apply all the filters. Specify a status or separate the conditions.','clarify')
@@ -185,8 +186,10 @@ def report(q,s,span,scope=None):
         else:rows=[t for t in rows if not t.get('client')]
         return reply(f'{len(rows)} linked properties. Undated sales cannot establish chronology.',sites=[r['id'] for r in rows])
     if has('clients?|buyers?|people|customers?|who') and has('not been contacted|not contacted|no contact|have not had|no (?:future|upcoming|scheduled)|no meetings|without meetings|more than|at least|fewer than|multiple|interested in properties|remain interested|names? contain|waiting longest|attended|rejected .*interested|had .*meeting'):
-        if has('phone|address|email|price|cost|location|revenue'):
-            return reply('Please separate the contact or location filter from the relationship query.','clarify')
+        if has('or|phone|address|email|price|cost|location|revenue|with photos?|near|except|excluding|group by'):
+            return reply('The additional relationship filter is unsupported. Please separate the conditions.','clarify')
+        if has('not been contacted|no contact|have not had') and has(r'\d+') and not span:
+            return reply('Please specify a time window for this filter.','clarify')
         if scope is not None:people=[c for c in people if c['id'] in scope]
         part=re.search(r'\bnames? (?:contain|contains|include|includes) (.+)',q)
         bound=re.search(r'\b(more than|at least|fewer than) (\d+) meetings?',q)
@@ -200,6 +203,7 @@ def report(q,s,span,scope=None):
             links={t['id']:t['interests'][k] for t in sites if k in t['interests']}
             open_ids={i for i,v in links.items() if v in ('Continue meeting','Enquiry')}
             completed=[e for e in ev if parse_iso(e.get('completed')) and (not span or span.contains(e['completed']))]
+            if has('confirmed') and not has('not confirmed|no confirmed|have not confirmed|without') and 'Confirmed' not in links.values():continue
             if part and part[1].casefold() not in c['name'].casefold():continue
             if has('interested|multiple') and len(open_ids)<(2 if has('multiple') else 1):continue
             if has('rejected') and 'Rejected' not in links.values():continue
@@ -221,7 +225,7 @@ def report(q,s,span,scope=None):
         note=' Only recorded meeting completions are known. Attendance and other contact are unverified.' if contact or has('attended|have not had') else ''
         return reply(f'{len(found)} matching clients.'+note,clients=[k for _,k in found])
     if has('properties|plots?|sites?|property|parcels') and has('largest|biggest|smallest|ordered by area|sort by area|most interested|highest number|most enquiries|over \\d+|under \\d+|group by|grouped by'):
-        if has('price|cost|worth|near|location|road|gate|wall|tree|in .+|amenities'):
+        if span or has('price|cost|worth|near|location|road|gate|wall|tree|in .+|amenities|or|buyers?|without|meetings?|photographs?|photos?') or len(re.findall(r'\b(?:available|sold|reserved)\b',q))>1:
             return reply('Separate the location, visual or pricing constraint from the ranking.','clarify')
         rows=[t for t in sites if scope is None or t['id'] in scope]
         status=re.search(r'\b(available|sold|reserved)\b',q)
@@ -249,15 +253,20 @@ def report(q,s,span,scope=None):
         ids=list(dict.fromkeys(e['client'] for e in ordered))[:min(50,int(count[1]))]
         return reply(f'{len(ids)} clients by dated confirmation.',clients=ids)
     if has('sold|sell|sales?') and (split_windows(q) or (span and has('sell|sold') and has('how many|count|number')) or has('since|between|quarter|financial year|last \\d+ days|previous month')):
-        if has('client|buyer|price|how much|location|except|not| in [a-z]+'):return reply('Separate the additional sales filter.','clarify')
+        if has('clients?|buyers?|price|how much|location|except|not|near|without|or|meetings?|with photos?') or (has('in') and not re.search(r'\bin (?:the )?(?:last|past|this|next|'+MONTH+r')\b',q)):return reply('Separate the additional sales filter.','clarify')
         rows=[t for t in sites if t['status']=='Sold']
         spans=split_windows(q)
         if not spans and not span:return reply('Choose a supported reporting interval.','clarify')
-        if spans:result=periods(spans,rows,'soldAt','recorded sales')
+        if spans:
+            result=periods(spans,rows,'soldAt','recorded sales')
+            result['sites']=[r['id'] for r in rows if any(w.contains(r.get('soldAt')) for w in spans)]
         else:
             ids=[t['id'] for t in rows if span.contains(t.get('soldAt'))]
             result=reply(f'{len(ids)} dated sales.',sites=ids,salesCount=len(ids))
-        result['text']+=' Only current sold records with sale timestamps are included.'
+        missing=sum(parse_iso(row.get('soldAt')) is None for row in rows)
+        result['text']+=' Counts use explicit sale dates on current sold records.'
+        if missing:result['text']+=f' {missing} undated sales excluded. Meeting dates are separate.'
+        result['undated']=missing
         return result
     if has('clients|sites|plots|properties|parcels') and not has('photo|photos|images|visible|gate|tree|wall'):
         return status_filter(q,s)

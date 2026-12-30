@@ -60,6 +60,15 @@ def window(q:str,now=None) -> Span|None:
             else:raise ValueError('Reversed range')
         return Span(a,b+DAY)
     if re.search(r'\bbetween\b',q):raise ValueError('Incomplete range')
+    m=re.search(rf'\bsince ({DATE})\b',q)
+    if m:
+        start=explicit(m[1],day.year)
+        if start>now:raise ValueError('Future date')
+        return Span(start,now+dt.timedelta(microseconds=1))
+    m=re.search(rf'\b(?:in|during|for) ({MONTH})(?: (\d{{4}}))?\b',q)
+    if m:
+        start=month.replace(year=int(m[2] or day.year),month=MONTHS[m[1]])
+        return Span(start,offset(start,1))
     m=re.search(rf'\bsince ({MONTH})(?: (\d{{4}}))?\b',q)
     if m:
         n=MONTHS[m[1]]
@@ -69,6 +78,7 @@ def window(q:str,now=None) -> Span|None:
     m=re.search(rf'\b({DATE})\b',q)
     if m:
         start=explicit(m[1],day.year)
+        if re.search(r'\b(?:after|before|until|from) $',q[:m.start()]):raise ValueError('Incomplete range')
         return Span(start,start+DAY)
     m=re.search(r'\b(last|past|next|in the last|for)\s+(\d+)\s+(hours?|days?|weeks?)\b',q)
     if m:
@@ -108,7 +118,7 @@ def window(q:str,now=None) -> Span|None:
 
 def clock(q):
     match=re.search(r'\b(?:at|after|before|to|from)\s+(\d{1,2})(?::(\d\d))?\s*(am|pm)?\b',q)
-    if not match:return None
+    if not match or re.match(r' (?:days?|weeks?|months?|hours?)\b',q[match.end():]):return None
     h,m=int(match[1]),int(match[2] or 0)
     if match[3]:
         if not 1<=h<=12:raise ValueError('Invalid clock')

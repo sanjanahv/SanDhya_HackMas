@@ -238,14 +238,18 @@ def followup(q,ctx,s,ranker):
     allowed = set(previous[:100]) & {m['id'] for m in s['photos']}
     if not allowed:
         return None
-    if re.search(r'\b(another|similar)\b',q) and re.search(r'\b(photo|photograph|image|picture|one|result)\b',q):
+    if re.search(r'\b(another|similar)\b',q) and re.search(r'\b(photos?|photographs?|images?|pictures?|ones?|results?)\b',q):
         from store import rows
         vectors = {m['id']:np.asarray(v) for m,v in rows()}
-        seed = vectors.get(previous[0])
+        ordinal = re.search(r'\b(first|second|third|fourth|fifth)\b',q)
+        pos = ['first','second','third','fourth','fifth'].index(ordinal[1]) if ordinal else 0
+        if pos>=len(previous) or previous[pos] not in allowed:
+            return dict(kind='clarify',text='Select a photograph from the current results.')
+        seed = vectors.get(previous[pos])
         if seed is None:
             return None
-        neighbours = sorted(((float(seed@v),k) for k,v in vectors.items() if k!=previous[0]),reverse=True)
-        return dict(kind='visual',text='Similar by image embedding only. No object match verified.',
+        neighbours = sorted(((float(seed@v),k) for k,v in vectors.items() if k!=previous[pos]),reverse=True)
+        return dict(kind='visual',text=f'Similar to photo {pos+1} by image embedding only. No object match verified.',
                     photos=[dict(id=k,score=score,category=POSSIBLE,evidence=dict(
                         matched=['Visual similarity to the previous image'],unverified=['Specific details'])) for score,k in neighbours[:6]])
     if q.startswith(('only show','only the','exclude ','without ','just the')) and not re.search(r'\b(?:client|sale|meeting|appointment)s?\b',q):

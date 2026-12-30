@@ -131,7 +131,7 @@ def answer(raw,s,rank,ctx):
  # Explicit words such as "photo", "sale" and "meeting" still route below.
  if byid or number:label,score='details',1.
  ts=[t for t in sites if not person or cid in t['interests']]
- if byid:ts=[t for t in ts if int(t['id'][4:])==int(byid[1])]
+ if byid:ts=[t for t in ts if re.fullmatch(r'bda-\d+',t['id'],re.I) and int(t['id'][4:])==int(byid[1])]
  elif number:ts=[t for t in ts if t['number']==number[1]]
  if (byid or number) and not ts:return reply("I couldn't find that site"+(' for '+cn if cn else '')+'.',clients=focus)
  if number and len(ts)>1:return reply('That number appears in multiple layouts. Select a parcel to check.',sites=[t['id'] for t in ts])
