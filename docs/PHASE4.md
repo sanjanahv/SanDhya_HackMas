@@ -10,7 +10,7 @@ The feature branch [feature/phase4-geospatial](https://github.com/Dhyan-M/Real-E
 
 The local demonstration is at [127.0.0.1:8808](http://127.0.0.1:8808) while its process runs. Use Explore demo account and Map tools. It uses an isolated tmp/p4preview database with cloud calls off. It is separate from permanent storage. For a restart from the project root in PowerShell with the D-drive virtual environment installed, set TEMP and TMP under the project's tmp directory, set FLOW_DATA to the existing disposable preview directory, FLOW_MODE to demo, PYTHON_DOTENV_DISABLED to 1 and FLOW_CLOUD_DAILY_CALLS to 0. Clear any inherited provider keys. Run `.venv\Scripts\python.exe -m uvicorn server:app --host 127.0.0.1 --port 8808 --no-access-log` after building the frontend. A fresh checkout does not include the private demo database, images, models or regional extract.
 
-1. In Explore choose a status, interest and amenity, enter metres, then apply filters or search the viewport. A circle takes centre and edge. A rectangle takes opposite corners. A polygon takes three or more points. Point search uses local labels. Limit further by area, verified pins or confirmed visual results. Ask the same assistant to narrow results or explain a match. The configurable near fallback is FLOW_NEAR_METRES, default 2,000 m.
+1. In Explore choose a status, interest and amenity, enter metres, then apply filters or search the viewport. A circle takes centre and edge. A rectangle takes opposite corners. A polygon takes three or more points. Use Edit area to drag handles and reapply, or Remove area to clear the shape. Other filters stay active. Measure shows area in square metres and square feet, and distance in metres and kilometres. Reset clears the measurement. None of these actions edits a parcel. Point search uses local labels. Limit further by area, verified pins or confirmed visual results. Ask the same assistant to narrow results or explain a match. The configurable near fallback is FLOW_NEAR_METRES, default 2,000 m.
 2. In Parcel review the auction source, record comparison, area, perimeter and sides. Open a nearby result to frame it on the map. Use the correction, review, save and history controls only with evidence. The raw camera position stays fixed.
 3. In Photos inspect evidence, open the current footer and review links. For a new photograph use Add photograph. Camera and device location permissions are separate. A gallery upload's current device fix is not evidence of the original camera position. The existing client assignment workflow remains available.
 4. Add stops in Explore or Visit. Reorder, choose the start and optional fixed last stop, then calculate or suggest an order. Routes are straight-line unless a configured server returns real road geometry. Navigation handoff requires consent.
@@ -42,8 +42,10 @@ The private report is tmp/geo-private/audit.json. The 100 source images matched 
 - [Architecture](GEOSPATIAL_ARCHITECTURE.md) describes the previous and new data paths, spatial index, coordinate order, memory, route service, safety and performance tradeoffs.
 - [Verification and recovery](LOCATION_VERIFICATION.md) includes the sanitized classifications, evidence requirements, first-write SQLite migration and rollback. The new table is geo_history. No bulk conversion is required.
 - [Provider register](MAP_PROVIDERS.md) covers auction data, listing provenance, Esri, OpenStreetMap, licensed exports, directions and optional self-hosted routing. No paid API calls were made. Provider billing accounts were not inspected.
-- [Benchmarks](GEOSPATIAL_BENCHMARKS.md) gives test-by-test evidence, denominators, failures, provider mocks and measured performance. The 10,000-property warm radius median was 86.4 ms. This is a controlled server-side query measurement. The final 1,000-pin browser panel opened in 418 ms.
+- [Benchmarks](GEOSPATIAL_BENCHMARKS.md) gives test-by-test evidence, denominators, failures, provider mocks and measured performance. The 10,000-property warm radius median was 70.7 ms. This is a controlled server-side query measurement. The final 1,000-pin browser panel opened in 341 ms.
 - Pinned additions were pyproj 3.7.2, pyshp 3.2.0, defusedxml 0.7.1 and pillow-heif 1.9.0. Reused Shapely, Pillow, Leaflet, SQLite and the existing Chrome and media tooling. pip check passed. Convert authorized local KML, KMZ, shapefile with matching PRJ, or GeoJSON using `python scripts/geo_import.py <file>`. Inspect each output in geo-data/imports before selecting it for a specific CRM property. Conversion never assigns an ID.
+
+The Phase 4 branch passed all 78 backend tests, type checking and the production build. Two known scheduling prompts still miss the expected clarification in the separate frozen language evaluation. A disposable export of the later main branch at 66d777f passed 80 of 82 backend tests. The calendar and error metric failures in that export are detailed in the benchmarks. No changes to that branch are included here.
 
 ## Change inventory
 
@@ -71,7 +73,7 @@ Use renders/Phase4-NN.png on the development machine. The images contain private
 | 08 | Nearby amenity | 17 | Link confirmation preview |
 | 09 | Amenity radius | 18 | Multiple stops |
 
-The local silent screen recording is renders/Phase4-map.mp4. Its source was the live Chrome screencast during the interactive plan session.
+The 17.633-second silent screen recording is renders/Phase4-map.mp4. Its source was the live Chrome screencast during the interactive plan session.
 
 ## Technical assessment
 

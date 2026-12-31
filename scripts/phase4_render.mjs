@@ -190,6 +190,51 @@ try {
   assert.equal(restored.geo.revision,2)
   assert.deepEqual(restored.geo.boundary,s.geo.boundary)
   console.log('PASS vertex drag, undo, redo, confirmed revision and restore on disposable copy')
+  // Verify that editing a search area never edits a parcel or resets the status filter.
+  await click('Explore')
+  await click('Clear')
+  await tool('Availability').selectOption(s.status)
+  const mapRect=await page.locator('.center .map').boundingBox()
+  const mark=async(x,y)=>page.mouse.click(mapRect.x+mapRect.width*x,mapRect.y+mapRect.height*y)
+  const shapeSearch=async()=>{
+    const read=page.waitForResponse(r=>r.url().endsWith('/api/geo/search'))
+    await click('Search shape')
+    const response=await read
+    assert(response.ok())
+    const payload=response.request().postDataJSON()
+    assert.equal(payload.status,s.status)
+    await button('Edit area').waitFor()
+    return payload
+  }
+  for(const shape of ['circle','rectangle','polygon']){
+    await click(shape)
+    await mark(.57,.31);await mark(.82,.61)
+    if(shape==='polygon')await mark(.56,.61)
+    const first=await shapeSearch()
+    await click('Edit area')
+    await panel.getByText('Map estimate · WGS84').waitFor()
+    const handle=page.locator('.geoVertex').last()
+    const handleBox=await handle.boundingBox()
+    assert(handleBox)
+    await page.mouse.move(handleBox.x+8,handleBox.y+8)
+    await page.mouse.down()
+    await page.mouse.move(handleBox.x-14,handleBox.y+12,{steps:6})
+    await page.mouse.up()
+    assert(await button('Undo').isEnabled(),shape+' drag should be undoable')
+    const second=await shapeSearch()
+    assert.notDeepEqual(first,second)
+    await click('Remove area')
+    await button('Edit area').waitFor({state:'hidden'})
+    assert.equal(await tool('Availability').inputValue(),s.status)
+  }
+  await click('Measure')
+  await mark(.52,.27);await mark(.72,.4);await mark(.81,.65)
+  await panel.getByText(/Straight-line .* km/).waitFor()
+  await click('Reset')
+  assert.equal(await page.locator('.geoVertex').count(),0)
+  await click('Cancel')
+  assert.equal((await state()).sites.find(t=>t.id===s.id).geo.revision,2)
+  console.log('PASS edited three area types, retained filters, reset measurement and no parcel writes')
   const mock=Array.from({length:1000},(_,i)=>{
     const v=d.sites[i%d.sites.length]
     const lat=v.lat+(Math.random()-.5)*.03, lon=v.lon+(Math.random()-.5)*.03

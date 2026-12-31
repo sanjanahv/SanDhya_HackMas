@@ -83,7 +83,7 @@ def answer(q,s,m,ctx):
     mapctx=ctx.get('geo') or {}
     sites=s['sites']
     index={r['id']:r for r in sites}
-    if not any(position(r) for r in sites):return
+    has_points=any(position(r) for r in sites)
     if has('lakh|crore|rupees?|inr|price|budget|sq ft|dimensions?|feet|facing'):return
     mentioned=re.findall(r'(?<!\w)[a-z]{2,12}-\d+[a-z0-9]*(?!\w)',q)
     if any(k not in {i.casefold() for i in index} for k in mentioned):return
@@ -99,10 +99,11 @@ def answer(q,s,m,ctx):
     interest=has(INTEREST)
     photos=has('photos?|photographs?|images?|pictures?')
     verified=has('verified (?:geographical |geographic )?(?:locations?|data|coordinates?|gps|pins?)')
-    follow=prior and has('another|only|them|ones|it|its|this|these|previous|those|why|exclude|available|which')
+    follow=(prior or isinstance(mapctx.get('results'),list)) and has('another|only|them|ones|it|its|this|these|previous|those|why|exclude|available|which')
     if photos and verified and has('without|missing|unverified'):
         results=[dict(id=p['id'],score=None) for p in s['photos'] if not (p.get('geo',{}).get('display') or {}).get('verified')]
         return reply(f'{len(results)} photos without independently verified positions.','visual',photos=results,spatial=True)
+    if not has_points:return
     if photos and not follow and not interest and not verified:return
     selected=mapctx.get('selected') or ctx.get('site')
     visual=ctx.get('photo') or (m.previous['photos'][0] if len(m.previous.get('photos',[]))==1 else None)
@@ -129,7 +130,9 @@ def answer(q,s,m,ctx):
         if has('clients?|confirmed|rejected|and|or|larger|smaller|more|less|above|below|between|sq|feet|facing'):return
     known=[k for k in sorted(index,key=lambda k:q.find(k.casefold())) if re.search(r'(?<!\w)'+re.escape(k.casefold())+r'(?!\w)',q)]
     if ' or ' in q and (nearby or nearest):return unavailable('Please choose one geographic constraint or combine them with and.')
-    existing=[k for k in prior.get('ids',m.previous.get('sites',[])) if k in index]
+    mapped=mapctx.get('results')
+    existing=[k for k in (mapped if isinstance(mapped,list) else prior.get('ids',m.previous.get('sites',[]))) if k in index]
+    if any(k not in index for k in mapctx.get('selection',[])):return unavailable('Selection changed. Refresh the map.')
     focus=known[0] if known else selected if selected in index else prior.get('focus') or (existing[0] if len(existing)==1 else None)
     if has('previous') and prior.get('previous') and not compare:focus=prior['previous']
     anchor=position(index[focus]) if focus in index else None
@@ -146,7 +149,8 @@ def answer(q,s,m,ctx):
             return reply(f'{focus} · Active CRM interest · '+(', '.join(c['name'] for c in people) or 'None recorded'),
                          sites=[focus],clients=[c['id'] for c in people],spatial=True)
         results=[dict(id=p['id'],score=None) for p in s['photos'] if focus in p.get('sites',[])]
-        return reply(f'{focus} · {len(results)} confirmed photo links. Independent verification is unavailable.',
+        verified_links=sum(1 for p in s['photos'] if focus in p.get('sites',[]) and p.get('geo',{}).get('links',{}).get(focus,{}).get('verified'))
+        return reply(f'{focus} · {len(results)} confirmed photo links, {verified_links} independently verified.',
                      'visual',sites=[focus],photos=results,spatial=True)
     if has('why') and prior:
         return reply(prior.get('why','Select a spatial result first.'),sites=[focus] if focus else [],spatial=True)
@@ -178,7 +182,8 @@ def answer(q,s,m,ctx):
         elif cats and re.match(r'^[a-z]+ ',tail) and not has('both|and|but') and tail.endswith(cats[-1][1]) and not re.match('(?:metro|railway|bus|train|gas|petrol|major|shopping|public) ',tail):
             return unavailable('Named landmark unresolved. Choose a point in Map tools.')
     if (compare or (cats and not scope and not has('ones|only|which|these|properties'))) and not visit:
-        if not anchor and len(sequence)==2:focus=sequence[0];anchor=position(index[focus])
+        if len(sequence)==2 and (not anchor or compare and not current and not cats and not named and focus not in sequence):
+            focus=sequence[0];anchor=position(index[focus])
         if not anchor:return unavailable('Select a property as a reference first.')
         if cats:
             rows=[p for p in places.nearby(anchor) if p['category'] in {c for _,c in cats}]
@@ -189,16 +194,19 @@ def answer(q,s,m,ctx):
                          geographic=dict(ids=[focus],places=rows))
         other=prior.get('previous') if has('previous') else next((k for k in sequence if k!=focus),None)
         dest=gps if current else named or (position(index[other]) if other in index else None)
-        if not dest:return unavailable('Choose two different properties or a destination.')
+        if not dest or (not current and not named and other==focus):return unavailable('Choose two different properties or a destination.')
         return reply(f'{focus} to '+('your device' if current else named['name'] if named else other)+' · '+
                      label(distance(anchor,dest),miles)+' straight-line between recorded points. Road distance unavailable.',
                      sites=[focus] if current or named else [focus,other],spatial=True,
                      geographic=dict(ids=[focus] if current or named else [focus,other],route=plan([anchor,dest])))
     filters={}
     restrict=has('only|ones|which is|which of|them|exclude|those|these') and not loc
-    if restrict and existing:filters['ids']=existing
+    if restrict and (existing or 'ids' in prior or isinstance(mapped,list)):filters['ids']=existing
+    if restrict:
+        for field in ('status','interest','excludeSold','client','verified','minArea'):
+            if prior.get('filters',{}).get(field):filters[field]=prior['filters'][field]
     if loc:
-        if nearest or units or nearby:
+        if not cats and (nearest or units or nearby) and not current and not has('in '+re.escape(loc)):
             local=[position(index[k]) for k in local_ids if position(index[k])]
             if not local:return unavailable('The locality has no usable pins.')
             named=dict(lat=sum(p['lat'] for p in local)/len(local),lon=sum(p['lon'] for p in local)/len(local))
@@ -215,27 +223,49 @@ def answer(q,s,m,ctx):
         filters['client']=names[0]['id']
     if verified:filters['verified']=True
     if region:
-        if mapctx.get('region'):filters['region']=mapctx['region']
+        if has('visible|viewport') and mapctx.get('viewport'):filters['region']=mapctx['viewport']
+        elif mapctx.get('region'):filters['region']=mapctx['region']
         elif mapctx.get('circle'):filters['conditions']=[mapctx['circle']]
+        elif mapctx.get('viewport') and not has('selected|drawn'):filters['region']=mapctx['viewport']
         else:return unavailable('Use Search this area or draw a region first.')
+        for field in ('status','interest','verified','minArea','ids'):
+            if field in (mapctx.get('filters') or {}) and field not in filters:filters[field]=mapctx['filters'][field]
+        if not cats and mapctx.get('filters',{}).get('conditions'):
+            filters.setdefault('conditions',[]).extend(mapctx['filters']['conditions'])
     conditions=filters.setdefault('conditions',[])
     near=None if nearest and not units else metres(units[0]) if units else default_radius()
     if cats:
+        if current:
+            conditions.append(dict(point=gps,origin='device',radius=near or default_radius()))
         for start,category in cats:
             before=[u for u in units if u.start()<start]
             r=metres(before[-1]) if before else near
             conditions.append(dict(category=category,away=bool(re.search(r'away from [^,]*$',q[:start])),
                                    **({'radius':r} if r is not None else {})))
     elif (units or nearest or nearby or current) and not region:
-        if current or named:pt=gps if current else named
+        origin={}
+        if current or named:
+            pt=gps if current else named
+            if current:origin['origin']='device'
         elif has('this|previous|another|it|selected|that|nearby') or known:
             pt=anchor
             filters['exclude']=focus
+            origin['site']=focus
         elif units and prior.get('conditions') and has('only|exclude|ones|them'):
-            conditions.extend(dict(c,radius=near) for c in prior['conditions'])
+            for old in prior['conditions']:
+                c=dict(old,radius=near)
+                if c.get('site'):
+                    ref=index.get(c['site'])
+                    if not ref or not position(ref):return unavailable('The reference property has no current position.')
+                    c['point']=position(ref)
+                    filters['exclude']=c['site']
+                if c.get('origin')=='device':
+                    if not gps:return unavailable('Use My location for a fresh one-time fix.')
+                    c['point']=gps
+                conditions.append(c)
             pt=None
         else:pt=None
-        if pt:conditions.append(dict(point=pt,**({'radius':near} if near is not None else {})))
+        if pt:conditions.append(dict(point=pt,**origin,**({'radius':near} if near is not None else {})))
         if not conditions:return unavailable('Unknown landmark or missing reference. Choose a named place or a map point.')
     if not (loc or conditions or filters.get('region') or verified or restrict or has('on (?:the )?map')):return
     rows=query(sites,filters,places)
@@ -253,6 +283,8 @@ def answer(q,s,m,ctx):
     elif any(not (index[k].get('geo',{}).get('pin') or {}).get('verified') for k in ids):why+=' Includes unverified pins.'
     new=ids[0] if ids else None
     order=(prior.get('order') or existing) if (nearest or has('another')) and existing else ids
-    m.geo=dict(ids=ids,focus=new,order=order,miles=miles,why=why,conditions=conditions,
+    keep={k:v for k,v in filters.items() if k in ('status','verified','client','interest','minArea','excludeSold')}
+    prior_conditions=[{k:v for k,v in c.items() if k!='point' or not (c.get('site') or c.get('origin')=='device')} for c in conditions]
+    m.geo=dict(ids=ids,focus=new,order=order,miles=miles,why=why,conditions=prior_conditions,filters=keep,
                previous=focus if focus and focus!=new else next((k for k in order if k!=new),None))
-    return reply(why,sites=ids,spatial=True,geographic=dict(ids=ids,results=rows[:100],conditions=conditions))
+    return reply(why,sites=ids,spatial=True,geographic=dict(ids=ids,results=rows[:100],conditions=conditions,filters=filters))

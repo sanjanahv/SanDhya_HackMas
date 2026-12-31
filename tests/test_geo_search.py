@@ -82,6 +82,40 @@ class Search(unittest.TestCase):
     def test_unrelated_count_does_not_borrow_map_focus(self):
         self.assertIsNone(geo_dialogue.route('How many clients are there?',self.s,self.memory,dict(site=self.sites[0]['id'])))
 
+    def test_live_constraints(self):
+        # Same two records and same language. A status change must be visible on a follow-up.
+        first=self.ask('Show available plots near a school')
+        self.assertEqual(len(first['sites']),3)
+        self.sites[0]['status']='Sold'
+        narrowed=self.ask('Only those within two kilometres')
+        self.assertEqual(len(narrowed['sites']),2)
+        self.assertNotIn(self.sites[0]['id'],narrowed['sites'])
+        self.assertFalse(self.ask('Show sites with verified locations')['sites'])
+        self.assertFalse(self.ask('Only available ones')['sites'])
+        self.assertFalse(self.ask('Show available sites near a school',results=[])['geographic'].get('route'))
+        self.assertFalse(self.ask('Only available ones',results=[])['sites'])
+
+    def test_viewport_and_drawn_area(self):
+        y,x=self.y,self.x
+        inside=legacy([[y-.1,x],[y+.1,x],[y+.1,x+.01],[y-.1,x+.01]])
+        outside=legacy([[y-.1,x-.1],[y+.1,x-.1],[y+.1,x],[y-.1,x]])
+        context=dict(region=outside,viewport=inside,filters=dict(status='Available',minArea=51))
+        self.assertEqual(len(self.ask('Search the visible map area',**context)['sites']),2)
+        self.assertFalse(self.ask('Search the drawn region',**context)['sites'])
+        # A locality filter must not become a distance anchor when a school is the target.
+        self.sites[1]['name']=uuid.uuid4().hex
+        a=self.ask('Show available properties in '+self.layout+' near a school')
+        self.assertEqual(set(a['sites']),{self.sites[0]['id'],self.sites[2]['id']})
+
+    def test_reference_updates_and_device_forget(self):
+        ref=self.sites[0]
+        self.assertEqual(len(self.ask('Find sites within one kilometre of this property',selected=ref['id'])['sites']),2)
+        ref['lon']+=2
+        self.assertFalse(self.ask('Only ones within one kilometre')['sites'])
+        self.ask('Show sites within two kilometres of my current location',current=self.p)
+        self.assertNotIn('point',self.memory.geo['conditions'][0])
+        self.assertEqual(self.ask('Only ones within one kilometre')['kind'],'clarify')
+
     def test_no_provider(self):
         stops=[self.p,self.sites[0]]
         for exc in [requests.Timeout(),requests.HTTPError('expired')]:

@@ -93,6 +93,9 @@ def query(sites,filters,places=None):
     for c in conditions:
         category=c.get('category')
         anchor=valid(c.get('point'))
+        if c.get('site'):
+            anchor=points.get(c['site'])
+            if not anchor:raise ValueError('Missing reference property')
         r=radius(c['radius']) if 'radius' in c else None
         if category:
             if category not in places.categories:raise ValueError('No local coverage for '+str(category)[:50]+'. This does not establish absence.')

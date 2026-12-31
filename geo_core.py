@@ -33,6 +33,17 @@ def distance(a,b):
     return EARTH.inv(a['lon'],a['lat'],b['lon'],b['lat'])[2]
 
 
+def circle_summary(centre,radius):
+    """Sample a geodesic circle for display. Membership uses full geodesic distance."""
+    r=scalar(radius)
+    if not 0<r<=5000000:raise ValueError('Choose a radius from 0 to 5,000 km')
+    origin=point(centre['lat'],centre['lon'],True)
+    edge=[EARTH.fwd(origin['lon'],origin['lat'],az,r)[:2] for az in range(360)]
+    area,perimeter=EARTH.polygon_area_perimeter(*zip(*edge))
+    return dict(m2=abs(area),ft2=abs(area)*FT2,perimeter=perimeter,metres=r,
+                edge=point(edge[90][1],edge[90][0],True))
+
+
 def ring_coords(coords):
     if not isinstance(coords,(list,tuple)) or len(coords)<4 or coords[0]!=coords[-1]:
         raise ValueError('A ring needs three vertices and a closing point')
@@ -159,14 +170,20 @@ def combine(checked,body,sites):
     if not evidence['capturedAt'] and body.get('cameraAt'):
         import datetime as dt
         t=dt.datetime.fromisoformat(body['cameraAt'])
-        if t.tzinfo is not None:evidence['cameraAt']=t.isoformat()
+        if t.tzinfo is None:raise ValueError('Camera time requires a timezone')
+        evidence['cameraAt']=t.isoformat()
+        if device and device.get('observedAt'):
+            observed=dt.datetime.fromisoformat(device['observedAt'])
+            if observed.tzinfo is None or abs((t-observed).total_seconds())>60:
+                evidence['issues'].append('Device fix more than a minute from capture')
     fix=capture or device
     suggested=[]
     if fix:
         if device and device!=fix and (device.get('accuracyM') or 0)>50:evidence['issues'].append('Low device GPS accuracy')
         if (fix.get('accuracyM') or 0)>50:evidence['issues'].append('Low GPS accuracy')
         anchors=[valid(s) for s in sites if valid(s)]
-        if anchors and min(distance(fix,a) for a in anchors)>50000:evidence['issues'].append('Outside the project region')
+        if anchors and any(min(distance(p,a) for a in anchors)>50000 for p in (capture,device) if p):
+            evidence['issues'].append('Outside the project region')
         for s in sites:
             try:
                 poly=geometry(s['geo']['boundary']) if s.get('geo',{}).get('boundary') else geometry(legacy(s['polygon']))

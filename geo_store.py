@@ -55,9 +55,11 @@ def measure_record(s,g):
 
 def photo(m,site_ids):
     ev=m.get('evidence') or {}
-    listing=observe(valid(m),'Listing estimate',m['id']) if m.get('ref') else None
+    uncertainty=m.get('accuracy')
+    if isinstance(uncertainty,bool) or not isinstance(uncertainty,(float,int)) or not 0<uncertainty<=1000000:uncertainty=None
+    listing=observe(valid(m),'Listing estimate',m['id'],uncertainty) if m.get('ref') else None
     display=ev.get('manual') or ev.get('capture') or ev.get('device') or listing
-    if not display and not ev:display=observe(valid(m),'Legacy estimate',m['id'])
+    if not display and not ev:display=observe(valid(m),'Legacy estimate',m['id'],uncertainty)
     links={}
     k=m.get('site')
     if k in site_ids:
@@ -90,6 +92,11 @@ def decorate(db,sites,photos,attest=True):
         if records:geo_evidence.apply(records,'site',s['id'],g)
         if g.get('marker'):s.update(valid(g['marker']))
     project_photos(db,photos,{s['id'] for s in sites},attest)
+    # Only two independent attestations allow a property position on a photo footer.
+    pins={s['id']:s['geo']['pin'] for s in sites if (s['geo'].get('pin') or {}).get('verified')}
+    for m in photos:
+        g=m['geo']
+        g['verifiedProperties']=[dict(id=k,**pins[k]) for k in m['sites'] if k in pins and g['links'][k].get('verified')]
 
 
 def read(db,sites,attest=True):
