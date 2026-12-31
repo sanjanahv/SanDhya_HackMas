@@ -40,8 +40,7 @@ export function SiteMap({
     map = useRef<any>(null);
   const [plan, setPlan] = useState(false),
     [zoom, setZoom] = useState(20);
-  const [sat, layer] = useState(true),
-    [bearing, rotate] = useState(0),
+  const [bearing, rotate] = useState(0),
     [coords, set] = useState(""),
     [offline, error] = useState(false);
   const [compact, setCompact] = useState(() => matchMedia("(max-width: 600px)").matches);
@@ -57,8 +56,9 @@ export function SiteMap({
     .sort((a, b) => a.file.localeCompare(b.file, undefined, { numeric: true }));
   const gallery = view === "photos" || view.startsWith("ref:");
   const selected = listings.find((m) => "ref:" + m.ref === view);
+  const nearbySites = sites.filter((s) => /visvesvaraya.*4th block/i.test(s.name));
   function fit(
-    group = sites.filter((s) => s.polygon?.length || s.geo?.boundary),
+    group = nearbySites.length ? nearbySites : sites.filter((s) => s.polygon?.length || s.geo?.boundary),
   ) {
     if (!group.length || !group.flatMap(edges).length) return;
     map.current.fitBounds(
@@ -104,19 +104,21 @@ export function SiteMap({
     const m = map.current;
     if (plan) return;
     const l = L.tileLayer(
-      sat
-        ? "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
-        : "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+      "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
       {
         maxNativeZoom: 19,
         maxZoom: 21,
-        attribution: sat
-          ? "Esri · Maxar · Earthstar Geographics"
-          : '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+        attribution: "Esri · Maxar · Earthstar Geographics",
       },
     );
-    l.on("tileerror", () => error(true));
-    l.on("tileload", () => error(false));
+    let failures = 0;
+    let loaded = false;
+    l.on("tileerror", (event: any) => {
+      event.tile?.remove();
+      error(true);
+      if (++failures >= 2 && !loaded) setPlan(true);
+    });
+    l.on("tileload", () => { loaded = true; error(false); });
     l.addTo(m);
     const names = L.tileLayer(
       "https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}",
@@ -127,12 +129,13 @@ export function SiteMap({
         attribution: "Esri, HERE, Garmin",
       },
     );
-    if (sat) names.addTo(m);
+    names.on("tileerror", () => names.remove());
+    names.addTo(m);
     return () => {
       l.remove();
       names.remove();
     };
-  }, [sat, plan]);
+  }, [plan]);
   useEffect(() => {
     if(expanded)return;
     const m=map.current;
@@ -451,7 +454,7 @@ export function SiteMap({
       easing: "ease-out",
     });
     return () => reveal?.cancel();
-  }, [view, plan, sat]);
+  }, [view, plan]);
   function turn(a) {
     map.current.setBearing(a);
     rotate(a);
@@ -480,7 +483,7 @@ export function SiteMap({
               else fit([sites.find((s) => s.id === e.target.value)]);
             }}
           >
-            <option value="">Parcel overview</option>
+            <option value="">SMV 4th Block</option>
             <option value="all">All sites</option>
             <option value="photos">
               {compact ? "Approx. pins" : "Photo locations"} · {listings.length}{compact ? "" : " estimates"}
@@ -502,11 +505,11 @@ export function SiteMap({
         <button
           onClick={() => {
             if (plan) setPlan(false);
-            else layer(!sat);
+            else setPlan(true);
           }}
         >
           <Layers />
-          {plan ? "Plan" : sat ? "Satellite" : "Streets"}
+          {plan ? "Plan" : "Satellite"}
         </button>
       </div>
       {expanded ? <GeoWorkspace {...{geo,sites,photos,map,select,openPhoto,highlighted,hits}}/> :
@@ -564,7 +567,7 @@ export function SiteMap({
         {plan
           ? "Boundary plan"
           : offline
-            ? "Tiles unavailable • try Streets"
+            ? "Map imagery unavailable"
             : coords}{" "}
         · BDA outlines · Demo statuses
       </span>

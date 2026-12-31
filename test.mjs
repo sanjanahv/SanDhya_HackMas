@@ -1,15 +1,30 @@
 import { chromium } from "playwright-core";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { strict as assert } from "node:assert";
 import fs from "node:fs";
 const url = "http://127.0.0.1:8789";
+const python = process.env.PYTHON || (fs.existsSync(".venv/Scripts/python.exe")
+  ? ".venv/Scripts/python.exe" : process.platform === "win32" ? "python" : "python3");
+const prerequisite = spawnSync(python, ["-c",
+  "import sqlite3; c=sqlite3.connect('file:storage/flow.db?mode=ro',uri=True); assert c.execute('select count(*) from photos').fetchone()[0] == 100, 'Gallery smoke requires the indexed 100-photo demo fixture. Run npm test for disposable workspace checks.'"
+], { encoding: "utf8" });
+if (prerequisite.error || prerequisite.status !== 0) {
+  console.error(prerequisite.error?.message || prerequisite.stderr);
+  process.exit(1);
+}
 const tmp = process.cwd() + "/tmp/smoke-" + Date.now();
 fs.mkdirSync(tmp);
-fs.copyFileSync("storage/flow.db", tmp + "/flow.db");
+const snapshot = spawnSync(python, ["-c",
+  "import sqlite3,sys; source=sqlite3.connect('file:storage/flow.db?mode=ro',uri=True); target=sqlite3.connect(sys.argv[1]); source.backup(target); target.close(); source.close()",
+  tmp + "/flow.db"], { encoding: "utf8" });
+if (snapshot.error || snapshot.status !== 0) {
+  console.error(snapshot.error?.message || snapshot.stderr);
+  process.exit(1);
+}
 for (let f of fs.readdirSync("storage"))
   if (!f.startsWith("flow.db") && fs.statSync("storage/" + f).isFile()) fs.copyFileSync("storage/" + f, tmp + "/" + f);
 const server = spawn(
-  ".venv/Scripts/python.exe",
+  python,
   ["-m", "uvicorn", "server:app", "--port", "8789", "--log-level", "warning"],
   { env: { ...process.env, FLOW_DATA: tmp }, stdio: "inherit" },
 );

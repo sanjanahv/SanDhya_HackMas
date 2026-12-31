@@ -65,7 +65,7 @@ export function Conversation({ a, turns, clear, ask, decide, inspect, photo, dis
       <summary><History size={16}/> Conversation ({turns.length})</summary>
       <small>Current tab · Last 20 questions · Clears after 15 minutes of inactivity</small>
       {turns.slice().reverse().map((turn,i) => <div className="turn" key={i}>
-        <p><b>You</b> {turn.query}</p><p><b>FlowFiles</b> {turn.text}</p>
+        <p><b>You</b> {turn.query}</p><p><b>Assistant</b> {turn.text}</p>
       </div>)}
     </details>
     <button className="forget" disabled={blocked} onClick={clear}>Clear conversation</button>

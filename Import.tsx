@@ -53,7 +53,7 @@ function Preview({ file, m, site }) {
         c.height - 65,
       );
       ctx.fillStyle = "#64edd0";
-      ctx.fillText("FlowFiles", 750, c.height - 65);
+      ctx.fillText("Real Estate", 750, c.height - 65);
       ctx.font = "16px sans-serif";
       ctx.fillStyle = "#fff";
       ctx.fillText(

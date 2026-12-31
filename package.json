@@ -4,7 +4,8 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node test.mjs",
+    "test": "python tests/run_workspace.py",
+    "test:gallery": "node test.mjs",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
     "test:backend": "python -m unittest discover -s tests -v",

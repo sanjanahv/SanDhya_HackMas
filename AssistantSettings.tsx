@@ -21,7 +21,7 @@ export function AssistantSettings({ d, data, note }) {
   if (!d.assistantVersion)
     return (
       <p>
-        Restart FlowFiles to enable the updated assistant, projects and history.
+        Restart the app to enable the updated assistant, projects and history.
       </p>
     );
   const person = (id) => d.clients.find((c) => c.id === id)?.name || id;

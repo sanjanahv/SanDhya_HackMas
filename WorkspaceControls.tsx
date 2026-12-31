@@ -1,20 +1,27 @@
 import React,{useEffect,useRef,useState} from 'react';
+import {SlidersHorizontal} from 'lucide-react';
 import {media} from './api';
 import {PhotoView,Evidence} from './PhotoEvidence';
 
-export function WorkspaceControls({open,toggle}){
- const [mode,setMode]=useState(localStorage.flowTheme||'system');
+export function WorkspaceControls({open,toggle,active=false}){
+ const [mode,setMode]=useState(localStorage.architectureTheme||'light');
  const [widths,resize]=useState([+localStorage.flowLeft||265,+localStorage.flowRight||320]);
+ const menu=useRef<HTMLDetailsElement>(null);
+ const choose=(action:()=>void)=>{menu.current?.removeAttribute('open');action()};
  useEffect(()=>{
  const mq=matchMedia('(prefers-color-scheme: dark)');
  const apply=()=>document.documentElement.dataset.theme=(mode==='system'?mq.matches?'dark':'light':mode);
- apply();localStorage.flowTheme=mode;mq.addEventListener('change',apply);return()=>mq.removeEventListener('change',apply)
+ apply();localStorage.architectureTheme=mode;mq.addEventListener('change',apply);return()=>mq.removeEventListener('change',apply)
  },[mode]);
  useEffect(()=>{widths.forEach((w,i)=>{document.documentElement.style.setProperty(i?'--right':'--left',w+'px');localStorage[i?'flowRight':'flowLeft']=w})},[widths]);
- return <div className="workTools"><button onClick={toggle}>Assistant</button><button onClick={()=>open('Compare properties')}>Compare</button>
- <details><summary>View</summary><button onClick={()=>open('Analytics')}>Analytics</button><select aria-label="Theme" value={mode} onChange={e=>setMode(e.target.value)}>{['light','dark','system'].map(v=><option key={v}>{v}</option>)}</select>
- {widths.map((w,i)=><label key={i}>{i?'Calendar / AI':'Clients'}<input type="range" min="245" max="420" value={w} onDoubleClick={()=>resize([265,320])} onChange={e=>resize(widths.map((x,j)=>i===j?+e.target.value:x))}/></label>)}
- <button onClick={()=>resize([265,320])}>Reset workspace</button></details></div>
+ return <details className="workTools" data-active={active||undefined} ref={menu}><summary><SlidersHorizontal size={16}/> Tools</summary><div className="workToolsMenu">
+ <button onClick={()=>choose(toggle)}>Assistant</button>
+ <button onClick={()=>choose(()=>open('Compare properties'))}>Compare properties</button>
+ <button onClick={()=>choose(()=>open('Analytics'))}>Analytics</button>
+ <button onClick={()=>choose(()=>open('Upload folder'))}>Upload folder</button>
+ <label>Appearance<select aria-label="Theme" value={mode} onChange={e=>setMode(e.target.value)}>{['light','dark','system'].map(v=><option key={v}>{v}</option>)}</select></label>
+ {widths.map((w,i)=><label key={i}>{i?'Calendar width':'Clients width'}<input type="range" min="245" max="420" value={w} onDoubleClick={()=>resize([265,320])} onChange={e=>resize(widths.map((x,j)=>i===j?+e.target.value:x))}/></label>)}
+ <button onClick={()=>resize([265,320])}>Reset layout</button></div></details>
 }
 export function Inspector({items,photo,close}){
  const ref=useRef<HTMLDialogElement>(null);
